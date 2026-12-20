@@ -1,0 +1,6 @@
+{
+  "name": "Mangala — Sri Lankan Matrimonial",
+  "description": "A dignified, trilingual Sri Lankan matrimonial platform for genuine marriage proposals across Sinhala, Tamil, and English communities.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

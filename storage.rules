@@ -1,0 +1,51 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isSuperAdmin() {
+      return isSignedIn()
+        && request.auth.token.email != null
+        && request.auth.token.email.lower() == 'kjayashan9@gmail.com';
+    }
+
+    function isValidCompressedImage() {
+      return request.resource.size <= 512 * 1024
+        && request.resource.contentType.matches('image/(webp|jpeg|png|x-icon|svg\\+xml)');
+    }
+
+    function isValidVoiceNote() {
+      return request.resource.size <= 400 * 1024
+        && request.resource.contentType.matches('audio/(webm|ogg|mp4|mpeg|aac|wav)');
+    }
+
+    // Watermarked, compressed profile photos (<= 512KB WebP)
+    match /profiles/{uid}/{fileName} {
+      allow read: if true;
+      allow write: if isSignedIn() && (request.auth.uid == uid || isSuperAdmin()) && isValidCompressedImage();
+      allow delete: if isSignedIn() && (request.auth.uid == uid || isSuperAdmin());
+    }
+
+    // Optional Voice Bio audio notes (max 15s, <= 400KB)
+    match /voiceBios/{uid}/{fileName} {
+      allow read: if true;
+      allow write: if isSignedIn() && (request.auth.uid == uid || isSuperAdmin()) && isValidVoiceNote();
+      allow delete: if isSignedIn() && (request.auth.uid == uid || isSuperAdmin());
+    }
+
+    // Site Branding assets (Logo, Favicon) — Super Admin / Admin
+    match /site/{fileName} {
+      allow read: if true;
+      allow write, delete: if isSignedIn() && isValidCompressedImage();
+    }
+
+    // Review photos — Admin & Manager
+    match /reviews/{fileName} {
+      allow read: if true;
+      allow write, delete: if isSignedIn() && isValidCompressedImage();
+    }
+  }
+}

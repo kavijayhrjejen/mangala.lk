@@ -1,0 +1,228 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // =========================================================================
+    // Helper Functions
+    // =========================================================================
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isSuperAdminEmail() {
+      return isSignedIn()
+        && request.auth.token.email != null
+        && request.auth.token.email.lower() == 'kjayashan9@gmail.com';
+    }
+
+    function getUserDoc() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function userExists() {
+      return isSignedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function isAdmin() {
+      return isSuperAdminEmail()
+        || (userExists() && getUserDoc().data.role == 'admin' && getUserDoc().data.suspended != true);
+    }
+
+    function isManager() {
+      return userExists()
+        && getUserDoc().data.role == 'manager'
+        && getUserDoc().data.suspended != true;
+    }
+
+    function isStaff() {
+      return isAdmin() || isManager();
+    }
+
+    // Fields a regular user is NEVER allowed to escalate on their own user doc
+    function hasUnchangedPrivilegedUserFields() {
+      return request.resource.data.role == resource.data.role
+        && request.resource.data.suspended == resource.data.suspended
+        && request.resource.data.subscriptionPlanId == resource.data.subscriptionPlanId
+        && request.resource.data.subscriptionPlanName == resource.data.subscriptionPlanName
+        && request.resource.data.subscriptionExpiry == resource.data.subscriptionExpiry
+        && request.resource.data.contactUnlockLimit == resource.data.contactUnlockLimit
+        && request.resource.data.interestLimit == resource.data.interestLimit
+        && request.resource.data.isVerified == resource.data.isVerified
+        && request.resource.data.featuredUntil == resource.data.featuredUntil;
+    }
+
+    // Managers can update subscriptions, verification, featured boost, and suspension on standard users (never escalate roles or modify admins)
+    function managerAllowedUserUpdate() {
+      return resource.data.role == 'user'
+        && request.resource.data.role == 'user'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'subscriptionPlanId',
+          'subscriptionPlanName',
+          'subscriptionStatus',
+          'subscriptionExpiry',
+          'contactUnlockLimit',
+          'contactUnlocksUsed',
+          'interestLimit',
+          'isVerified',
+          'featuredUntil',
+          'suspended',
+          'updatedAt',
+          'lastUpgradedAt',
+          'upgradedBy'
+        ]);
+    }
+
+    // Branding fields ONLY Admin may modify on settings/site
+    function siteBrandingUnchanged() {
+      return request.resource.data.siteName == resource.data.siteName
+        && request.resource.data.logoUrl == resource.data.logoUrl
+        && request.resource.data.faviconUrl == resource.data.faviconUrl;
+    }
+
+    // =========================================================================
+    // 1. USERS COLLECTION (`users/{uid}`)
+    // =========================================================================
+    match /users/{uid} {
+      allow read: if isOwner(uid) || isStaff();
+
+      allow create: if isOwner(uid) && (
+        (isSuperAdminEmail() && request.resource.data.role == 'admin') ||
+        (
+          request.resource.data.role == 'user' &&
+          request.resource.data.suspended == false &&
+          request.resource.data.subscriptionPlanId == 'free'
+        )
+      );
+
+      allow update: if isAdmin()
+        || (isManager() && managerAllowedUserUpdate())
+        || (isOwner(uid) && hasUnchangedPrivilegedUserFields());
+
+      allow delete: if isAdmin();
+    }
+
+    // =========================================================================
+    // 2. PROFILES COLLECTION (`profiles/{profileId}`)
+    // Public directory uses anonymous profileCode (MLK-XXXX); real names stay internal
+    // =========================================================================
+    match /profiles/{profileId} {
+      allow read: if true;
+
+      allow create: if isSignedIn()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.age is number
+        && request.resource.data.age >= 18
+        && request.resource.data.age <= 80
+        && request.resource.data.isVerified != true;
+
+      // Owner can update own profile (cannot self-verify or self-feature); Staff can update verification/featured/status
+      allow update: if isStaff()
+        || (
+          isSignedIn()
+          && resource.data.uid == request.auth.uid
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.isVerified == resource.data.isVerified
+          && request.resource.data.featuredUntil == resource.data.featuredUntil
+        );
+
+      allow delete: if isAdmin()
+        || (isSignedIn() && resource.data.uid == request.auth.uid);
+    }
+
+    // =========================================================================
+    // 3. SITE & PACKAGE SETTINGS
+    // - `settings/branding`: ONLY Admin can write (siteName, logoUrl, faviconUrl)
+    // - `settings/operations`: Admin & Manager can write (whatsappNumber, bank details)
+    // - `settings/packages`: Admin & Manager can edit dynamic LKR pricing & plans
+    // - `settings/site`: Admin has full write; Manager may update ONLY non-branding fields
+    // =========================================================================
+    match /settings/branding {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /settings/operations {
+      allow read: if true;
+      allow write: if isStaff();
+    }
+
+    match /settings/packages {
+      allow read: if true;
+      allow write: if isStaff();
+    }
+
+    match /settings/site {
+      allow read: if true;
+      allow create, delete: if isAdmin();
+      allow update: if isAdmin() || (isManager() && siteBrandingUnchanged());
+    }
+
+    // =========================================================================
+    // 4. REVIEWS COLLECTION (`reviews/{reviewId}`)
+    // Public read; Admin & Manager write
+    // =========================================================================
+    match /reviews/{reviewId} {
+      allow read: if true;
+      allow write: if isStaff();
+    }
+
+    // =========================================================================
+    // 5. REPORTS COLLECTION (`reports/{reportId}`)
+    // Any signed-in user (or visitor) can report a profile; Staff manages reports
+    // =========================================================================
+    match /reports/{reportId} {
+      allow read, update, delete: if isStaff();
+      allow create: if isSignedIn()
+        && request.resource.data.reason is string
+        && request.resource.data.profileId is string;
+    }
+
+    // =========================================================================
+    // 6. FINANCIAL TRACKING: PAYMENTS & EXPENSES (Strictly Internal Staff Only)
+    // =========================================================================
+    match /payments/{paymentId} {
+      allow read, write: if isStaff();
+    }
+
+    match /expenses/{expenseId} {
+      allow read, write: if isStaff();
+    }
+
+    match /analytics/{monthId} {
+      allow read, write: if isStaff();
+    }
+
+    // =========================================================================
+    // 7. MANAGER INVITES (`managerInvites/{inviteId}`)
+    // Admin manages staff roles; signed-in user can read their own email invite
+    // =========================================================================
+    match /managerInvites/{inviteId} {
+      allow read: if isAdmin()
+        || (isSignedIn() && request.auth.token.email != null && resource.data.email == request.auth.token.email.lower());
+      allow write: if isAdmin();
+    }
+
+    // =========================================================================
+    // 8. INTERESTS COLLECTION (`interests/{interestId}`)
+    // =========================================================================
+    match /interests/{interestId} {
+      allow read: if isStaff()
+        || (isSignedIn() && (resource.data.fromUid == request.auth.uid || resource.data.toUid == request.auth.uid));
+
+      allow create: if isSignedIn()
+        && request.resource.data.fromUid == request.auth.uid
+        && request.resource.data.fromUid != request.resource.data.toUid;
+
+      allow update: if isStaff()
+        || (isSignedIn() && resource.data.toUid == request.auth.uid);
+
+      allow delete: if isAdmin()
+        || (isSignedIn() && resource.data.fromUid == request.auth.uid);
+    }
+  }
+}
