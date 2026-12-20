@@ -6,7 +6,7 @@ import { useSiteConfig } from '../../contexts/SiteConfigContext';
 import { SubscriptionPackage } from '../../types';
 
 export const PackageManagerTab: React.FC = () => {
-  const { packages } = useSiteConfig();
+  const { packages, refreshSiteConfig } = useSiteConfig();
   const [items, setItems] = useState<SubscriptionPackage[]>(packages);
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
@@ -49,6 +49,7 @@ export const PackageManagerTab: React.FC = () => {
         items,
         updatedAt: new Date().toISOString(),
       });
+      await refreshSiteConfig();
       setFeedback({ type: 'ok', text: 'Subscription packages updated in Firestore.' });
     } catch (err) {
       setFeedback({

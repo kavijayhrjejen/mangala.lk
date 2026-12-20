@@ -5,10 +5,8 @@ import {
 } from '../types';
 import { DEFAULT_WHATSAPP_NUMBER } from '../lib/firebase';
 
-export const HERO_COUPLE_IMAGE =
-  '/src/assets/images/hero_srilankan_couple_1797775212406.jpg';
-export const HERITAGE_LAMP_IMAGE =
-  '/src/assets/images/editorial_heritage_lamp_1797775365704.jpg';
+export const HERO_COUPLE_IMAGE = '/assets/hero-couple.webp';
+export const HERITAGE_LAMP_IMAGE = '/assets/heritage-lamp.webp';
 
 export const SRI_LANKAN_DISTRICTS = [
   'Colombo',

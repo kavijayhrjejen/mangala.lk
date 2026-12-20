@@ -3,8 +3,8 @@ import { Lock } from 'lucide-react';
 import { Gender } from '../types';
 import { useLanguage } from '../contexts/LanguageContext';
 
-export const BRIDE_PROTECTED_AVATAR = '/assets/aistudio/image_c1f083ae.png';
-export const GROOM_PROTECTED_AVATAR = '/assets/aistudio/image_32223b87.png';
+export const BRIDE_PROTECTED_AVATAR = '/assets/avatar-bride.webp';
+export const GROOM_PROTECTED_AVATAR = '/assets/avatar-groom.webp';
 
 interface ProtectedPhotoAvatarProps {
   gender: Gender;
@@ -36,6 +36,7 @@ export const ProtectedPhotoAvatar: React.FC<ProtectedPhotoAvatarProps> = ({
       <img
         src={isBride ? BRIDE_PROTECTED_AVATAR : GROOM_PROTECTED_AVATAR}
         alt={isBride ? t.roleBride : t.roleGroom}
+        decoding="async"
         className="h-full w-full object-cover object-center"
       />
 

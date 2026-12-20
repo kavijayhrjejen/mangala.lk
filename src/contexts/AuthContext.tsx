@@ -60,6 +60,27 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
+const userCacheKey = (uid: string) => `mlk_user_rec_${uid}`;
+const profileCacheKey = (uid: string) => `mlk_my_prof_${uid}`;
+
+function readLocalJson<T>(key: string): T | null {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeLocalJson(key: string, value: unknown): void {
+  try {
+    if (value === null) localStorage.removeItem(key);
+    else localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // ignore quota errors
+  }
+}
+
 async function ensureUserDocument(
   fbUser: User,
   overrides?: { displayName?: string; phone?: string; gender?: Gender }
@@ -67,30 +88,14 @@ async function ensureUserDocument(
   const userRef = doc(db, 'users', fbUser.uid);
   const emailLower = (fbUser.email || '').toLowerCase();
   const isSuperAdmin = emailLower === SUPER_ADMIN_EMAIL;
+  const nowIso = new Date().toISOString();
 
-  let existingSnap;
+  let existingSnap = null;
   try {
     existingSnap = await getDoc(userRef);
   } catch {
     existingSnap = null;
   }
-
-  let invitedManager = false;
-  if (!isSuperAdmin && emailLower && !emailLower.endsWith('@mangala.local')) {
-    try {
-      const invQ = query(
-        collection(db, 'managerInvites'),
-        where('email', '==', emailLower),
-        where('active', '==', true)
-      );
-      const invSnap = await getDocs(invQ);
-      invitedManager = !invSnap.empty;
-    } catch {
-      invitedManager = false;
-    }
-  }
-
-  const nowIso = new Date().toISOString();
 
   if (existingSnap && existingSnap.exists()) {
     const existing = existingSnap.data() as UserRecord;
@@ -99,34 +104,57 @@ async function ensureUserDocument(
         ? existing.profileCode
         : generateProfileCode(fbUser.uid);
 
+    // Super Admin auto-elevation
     if (isSuperAdmin && existing.role !== 'admin') {
-      try {
-        await updateDoc(userRef, {
-          role: 'admin',
-          suspended: false,
-          profileCode: normalizedCode,
-          lastActiveAt: nowIso,
-          updatedAt: nowIso,
-        });
-      } catch {
-        // ignore if rules block
-      }
+      updateDoc(userRef, {
+        role: 'admin',
+        suspended: false,
+        profileCode: normalizedCode,
+        lastActiveAt: nowIso,
+        updatedAt: nowIso,
+      }).catch(() => {});
       return { ...existing, role: 'admin', suspended: false, profileCode: normalizedCode };
     }
-    if (invitedManager && existing.role === 'user') {
-      try {
-        await updateDoc(userRef, {
-          role: 'manager',
-          profileCode: normalizedCode,
-          lastActiveAt: nowIso,
-          updatedAt: nowIso,
-        });
-      } catch {
-        // ignore
-      }
-      return { ...existing, role: 'manager', profileCode: normalizedCode };
+
+    // Check manager invite in background ONLY for non-phone Google accounts with 'user' role (never blocks login!)
+    if (!isSuperAdmin && existing.role === 'user' && emailLower && !emailLower.endsWith('@mangala.local')) {
+      getDocs(
+        query(
+          collection(db, 'managerInvites'),
+          where('email', '==', emailLower),
+          where('active', '==', true)
+        )
+      )
+        .then((invSnap) => {
+          if (!invSnap.empty) {
+            updateDoc(userRef, {
+              role: 'manager',
+              profileCode: normalizedCode,
+              updatedAt: new Date().toISOString(),
+            }).catch(() => {});
+          }
+        })
+        .catch(() => {});
     }
+
     return { ...existing, profileCode: normalizedCode };
+  }
+
+  // Brand-new account creation: check manager invite only for Google emails
+  let invitedManager = false;
+  if (!isSuperAdmin && emailLower && !emailLower.endsWith('@mangala.local')) {
+    try {
+      const invSnap = await getDocs(
+        query(
+          collection(db, 'managerInvites'),
+          where('email', '==', emailLower),
+          where('active', '==', true)
+        )
+      );
+      invitedManager = !invSnap.empty;
+    } catch {
+      invitedManager = false;
+    }
   }
 
   const inferredPhone =
@@ -166,12 +194,7 @@ async function ensureUserDocument(
     updatedAt: nowIso,
   };
 
-  try {
-    await setDoc(userRef, newRecord, { merge: true });
-  } catch (err) {
-    console.warn('Could not persist user doc to Firestore:', err);
-  }
-
+  setDoc(userRef, newRecord, { merge: true }).catch(() => {});
   return newRecord;
 }
 
@@ -204,11 +227,59 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return;
       }
 
+      // 1. Instant local cache hydration -> zero-wait login & reload!
+      const cachedUser = readLocalJson<UserRecord>(userCacheKey(fbUser.uid));
+      const cachedProf = readLocalJson<MatrimonialProfile>(profileCacheKey(fbUser.uid));
+      if (cachedUser) {
+        setUserRecord(cachedUser);
+        if (cachedProf) setMyProfile(cachedProf);
+        setLoadingAuth(false);
+      }
+
+      // 2. Attach live Firestore listeners immediately in parallel
+      unsubUserDoc = onSnapshot(
+        doc(db, 'users', fbUser.uid),
+        (snap) => {
+          if (snap.exists()) {
+            const data = snap.data() as UserRecord;
+            const isSuper = (fbUser.email || '').toLowerCase() === SUPER_ADMIN_EMAIL;
+            const resolved: UserRecord = {
+              ...data,
+              role: isSuper ? 'admin' : data.role,
+            };
+            setUserRecord(resolved);
+            writeLocalJson(userCacheKey(fbUser.uid), resolved);
+            setLoadingAuth(false);
+          }
+        },
+        () => {}
+      );
+
+      unsubProfileDoc = onSnapshot(
+        doc(db, 'profiles', fbUser.uid),
+        (snap) => {
+          if (snap.exists()) {
+            const prof: MatrimonialProfile = {
+              id: snap.id,
+              ...(snap.data() as Omit<MatrimonialProfile, 'id'>),
+            };
+            setMyProfile(prof);
+            writeLocalJson(profileCacheKey(fbUser.uid), prof);
+          } else {
+            setMyProfile(null);
+            writeLocalJson(profileCacheKey(fbUser.uid), null);
+          }
+        },
+        () => {}
+      );
+
+      // 3. Ensure user document exists (non-blocking if already cached!)
       try {
         const ensured = await ensureUserDocument(fbUser);
         setUserRecord(ensured);
+        writeLocalJson(userCacheKey(fbUser.uid), ensured);
 
-        // Throttled lastActiveAt heartbeat (once per 15 mins to protect Free Tier writes)
+        // Throttled lastActiveAt heartbeat (once per 15 mins)
         const stampKey = `mlk_active_${fbUser.uid}`;
         const lastStamp = Number(sessionStorage.getItem(stampKey) || '0');
         if (Date.now() - lastStamp > 15 * 60 * 1000) {
@@ -217,36 +288,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           updateDoc(doc(db, 'users', fbUser.uid), { lastActiveAt: nowIso }).catch(() => {});
           updateDoc(doc(db, 'profiles', fbUser.uid), { lastActiveAt: nowIso }).catch(() => {});
         }
-
-        unsubUserDoc = onSnapshot(
-          doc(db, 'users', fbUser.uid),
-          (snap) => {
-            if (snap.exists()) {
-              const data = snap.data() as UserRecord;
-              const isSuper = (fbUser.email || '').toLowerCase() === SUPER_ADMIN_EMAIL;
-              setUserRecord({
-                ...data,
-                role: isSuper ? 'admin' : data.role,
-              });
-            }
-          },
-          () => {}
-        );
-
-        unsubProfileDoc = onSnapshot(
-          doc(db, 'profiles', fbUser.uid),
-          (snap) => {
-            if (snap.exists()) {
-              setMyProfile({
-                id: snap.id,
-                ...(snap.data() as Omit<MatrimonialProfile, 'id'>),
-              });
-            } else {
-              setMyProfile(null);
-            }
-          },
-          () => setMyProfile(null)
-        );
       } finally {
         setLoadingAuth(false);
       }
@@ -280,9 +321,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         new Date(userRecord.subscriptionExpiry).getTime() > Date.now())
   );
 
+  // Fast login: resolve immediately after Firebase Auth completes; onAuthStateChanged syncs doc once (no double query!)
   const signInWithGoogle = async () => {
-    const result = await signInWithPopup(auth, googleProvider);
-    await ensureUserDocument(result.user);
+    await signInWithPopup(auth, googleProvider);
   };
 
   const signInWithPhonePin = async (phone: string, pin: string) => {
@@ -295,8 +336,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
     const email = phoneToAuthEmail(canonical);
     const password = pinToAuthPassword(pin);
-    const cred = await signInWithEmailAndPassword(auth, email, password);
-    await ensureUserDocument(cred.user, { phone: canonical });
+    await signInWithEmailAndPassword(auth, email, password);
   };
 
   const registerWithPhonePin = async (
@@ -319,15 +359,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const email = phoneToAuthEmail(canonical);
     const password = pinToAuthPassword(pin);
     const cred = await createUserWithEmailAndPassword(auth, email, password);
-    await updateProfile(cred.user, { displayName: cleanName });
-    await ensureUserDocument(cred.user, {
-      displayName: cleanName,
-      phone: canonical,
-      gender,
-    });
+    await Promise.all([
+      updateProfile(cred.user, { displayName: cleanName }).catch(() => {}),
+      ensureUserDocument(cred.user, {
+        displayName: cleanName,
+        phone: canonical,
+        gender,
+      }),
+    ]);
   };
 
   const signOut = async () => {
+    if (firebaseUser) {
+      writeLocalJson(userCacheKey(firebaseUser.uid), null);
+      writeLocalJson(profileCacheKey(firebaseUser.uid), null);
+    }
     await firebaseSignOut(auth);
   };
 
@@ -368,31 +414,28 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return { ok: false, reason: 'This is your own profile.' };
     }
     const limit = userRecord.interestLimit ?? 5;
-    const used = userRecord.interestsSentCount ?? 0;
-    if (used >= limit) {
-      return { ok: false, reason: 'You have reached your proposal interest limit. Upgrade to send more.' };
+    const sent = userRecord.interestsSentCount ?? 0;
+    if (sent >= limit) {
+      return { ok: false, reason: 'Interest limit reached on your current plan.' };
     }
 
-    // Store strictly anonymous Profile IDs (no real names exposed)
-    await addDoc(collection(db, 'interests'), {
-      fromUid: firebaseUser.uid,
-      fromProfileCode: myProfile?.profileCode || userRecord.profileCode,
-      toUid: targetProfile.uid,
-      toProfileId: targetProfile.id,
-      toProfileCode: targetProfile.profileCode,
-      status: 'pending',
-      createdAt: new Date().toISOString(),
-    });
-
-    try {
-      await updateDoc(doc(db, 'users', firebaseUser.uid), {
+    const nowIso = new Date().toISOString();
+    await Promise.all([
+      addDoc(collection(db, 'interests'), {
+        fromUid: firebaseUser.uid,
+        fromProfileCode: myProfile?.profileCode || userRecord.profileCode,
+        toUid: targetProfile.uid,
+        toProfileId: targetProfile.id,
+        toProfileCode: targetProfile.profileCode,
+        status: 'pending',
+        createdAt: nowIso,
+      }),
+      updateDoc(doc(db, 'users', firebaseUser.uid), {
         interestsSentCount: increment(1),
-        lastActiveAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-      });
-    } catch {
-      // ignore local fallback
-    }
+        lastActiveAt: nowIso,
+        updatedAt: nowIso,
+      }),
+    ]);
 
     return { ok: true };
   };
@@ -403,30 +446,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (!firebaseUser || !userRecord) {
       return { ok: false, saved: false };
     }
-    const currentlySaved = Boolean(userRecord.savedProfileIds?.includes(profileId));
+    const alreadySaved = Boolean(userRecord.savedProfileIds?.includes(profileId));
     const userRef = doc(db, 'users', firebaseUser.uid);
-
-    // Optimistic local state update for snappy UX
-    setUserRecord((prev) => {
-      if (!prev) return prev;
-      const list = prev.savedProfileIds || [];
-      return {
-        ...prev,
-        savedProfileIds: currentlySaved
-          ? list.filter((id) => id !== profileId)
-          : [...list, profileId],
-      };
+    await updateDoc(userRef, {
+      savedProfileIds: alreadySaved ? arrayRemove(profileId) : arrayUnion(profileId),
+      lastActiveAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
     });
-
-    try {
-      await updateDoc(userRef, {
-        savedProfileIds: currentlySaved ? arrayRemove(profileId) : arrayUnion(profileId),
-        updatedAt: new Date().toISOString(),
-      });
-      return { ok: true, saved: !currentlySaved };
-    } catch {
-      return { ok: false, saved: currentlySaved };
-    }
+    return { ok: true, saved: !alreadySaved };
   };
 
   return (

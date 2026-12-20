@@ -1,5 +1,5 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
-import { collection, doc, onSnapshot, orderBy, query } from 'firebase/firestore';
+import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { collection, doc, getDoc, getDocs, orderBy, query } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { BankDetails, ReviewItem, SiteSettings, SubscriptionPackage } from '../types';
 import {
@@ -13,153 +13,163 @@ interface SiteConfigContextValue {
   packages: SubscriptionPackage[];
   reviews: ReviewItem[];
   loadingConfig: boolean;
+  refreshSiteConfig: () => Promise<void>;
+}
+
+const CACHE_KEY = 'mlk_site_config_v2';
+
+interface CachedSiteConfig {
+  siteSettings: SiteSettings;
+  packages: SubscriptionPackage[];
+  reviews: ReviewItem[];
+}
+
+function readCachedConfig(): CachedSiteConfig | null {
+  try {
+    const raw = localStorage.getItem(CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<CachedSiteConfig>;
+    if (!parsed.siteSettings) return null;
+    return {
+      siteSettings: {
+        ...DEFAULT_SITE_SETTINGS,
+        ...parsed.siteSettings,
+        bankDetails: {
+          ...DEFAULT_SITE_SETTINGS.bankDetails,
+          ...(parsed.siteSettings.bankDetails || {}),
+        },
+      },
+      packages:
+        Array.isArray(parsed.packages) && parsed.packages.length > 0
+          ? parsed.packages
+          : DEFAULT_PACKAGES,
+      reviews:
+        Array.isArray(parsed.reviews) && parsed.reviews.length > 0
+          ? parsed.reviews
+          : DEFAULT_REVIEWS,
+    };
+  } catch {
+    return null;
+  }
 }
 
 const SiteConfigContext = createContext<SiteConfigContextValue | undefined>(undefined);
 
 export const SiteConfigProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [branding, setBranding] = useState({
-    siteName: DEFAULT_SITE_SETTINGS.siteName,
-    logoUrl: DEFAULT_SITE_SETTINGS.logoUrl,
-    faviconUrl: DEFAULT_SITE_SETTINGS.faviconUrl,
-  });
+  const initial = readCachedConfig();
 
-  const [operations, setOperations] = useState<{
-    whatsappNumber: string;
-    bankDetails: BankDetails;
-    boostPriceLkr: number;
-  }>({
-    whatsappNumber: DEFAULT_SITE_SETTINGS.whatsappNumber,
-    bankDetails: DEFAULT_SITE_SETTINGS.bankDetails,
-    boostPriceLkr: DEFAULT_SITE_SETTINGS.boostPriceLkr,
-  });
+  const [siteSettings, setSiteSettings] = useState<SiteSettings>(
+    () => initial?.siteSettings ?? DEFAULT_SITE_SETTINGS
+  );
+  const [packages, setPackages] = useState<SubscriptionPackage[]>(
+    () => initial?.packages ?? DEFAULT_PACKAGES
+  );
+  const [reviews, setReviews] = useState<ReviewItem[]>(
+    () => initial?.reviews ?? DEFAULT_REVIEWS
+  );
+  const [loadingConfig, setLoadingConfig] = useState<boolean>(() => !initial);
 
-  const [packages, setPackages] = useState<SubscriptionPackage[]>(DEFAULT_PACKAGES);
-  const [reviews, setReviews] = useState<ReviewItem[]>(DEFAULT_REVIEWS);
-  const [loadingConfig, setLoadingConfig] = useState(true);
+  const refreshSiteConfig = useCallback(async () => {
+    try {
+      // Single parallel batch instead of 5 persistent WebSocket onSnapshot streams on startup
+      const [legacySnap, brandingSnap, opsSnap, packagesSnap, reviewsSnap] =
+        await Promise.all([
+          getDoc(doc(db, 'settings', 'site')).catch(() => null),
+          getDoc(doc(db, 'settings', 'branding')).catch(() => null),
+          getDoc(doc(db, 'settings', 'operations')).catch(() => null),
+          getDoc(doc(db, 'settings', 'packages')).catch(() => null),
+          getDocs(query(collection(db, 'reviews'), orderBy('createdAt', 'desc'))).catch(
+            () => null
+          ),
+        ]);
 
-  useEffect(() => {
-    let settled = 0;
-    const done = () => {
-      settled += 1;
-      if (settled >= 2) setLoadingConfig(false);
-    };
+      const legacy = legacySnap?.exists()
+        ? (legacySnap.data() as Partial<SiteSettings>)
+        : {};
+      const brand = brandingSnap?.exists()
+        ? (brandingSnap.data() as Partial<SiteSettings>)
+        : {};
+      const ops = opsSnap?.exists()
+        ? (opsSnap.data() as Partial<SiteSettings>)
+        : {};
 
-    // Legacy settings/site listener for backwards compatibility
-    const unsubLegacySite = onSnapshot(
-      doc(db, 'settings', 'site'),
-      (snap) => {
-        if (snap.exists()) {
-          const data = snap.data() as Partial<SiteSettings>;
-          setBranding((prev) => ({
-            siteName: data.siteName?.trim() || prev.siteName,
-            logoUrl: data.logoUrl !== undefined ? data.logoUrl : prev.logoUrl,
-            faviconUrl: data.faviconUrl !== undefined ? data.faviconUrl : prev.faviconUrl,
-          }));
-          setOperations((prev) => ({
-            whatsappNumber: data.whatsappNumber?.trim() || prev.whatsappNumber,
-            bankDetails: data.bankDetails
-              ? { ...prev.bankDetails, ...data.bankDetails }
-              : prev.bankDetails,
-            boostPriceLkr:
-              typeof data.boostPriceLkr === 'number' ? data.boostPriceLkr : prev.boostPriceLkr,
-          }));
-        }
-        done();
-      },
-      () => done()
-    );
+      const mergedBank: BankDetails = {
+        ...DEFAULT_SITE_SETTINGS.bankDetails,
+        ...(legacy.bankDetails || {}),
+        ...(ops.bankDetails || {}),
+      };
 
-    // Dedicated Admin-only branding doc (`settings/branding`)
-    const unsubBranding = onSnapshot(
-      doc(db, 'settings', 'branding'),
-      (snap) => {
-        if (snap.exists()) {
-          const data = snap.data() as Partial<SiteSettings>;
-          setBranding({
-            siteName: data.siteName?.trim() || DEFAULT_SITE_SETTINGS.siteName,
-            logoUrl: data.logoUrl || '',
-            faviconUrl: data.faviconUrl || '',
-          });
-        }
-      },
-      () => {}
-    );
+      const nextSettings: SiteSettings = {
+        siteName:
+          brand.siteName?.trim() ||
+          legacy.siteName?.trim() ||
+          DEFAULT_SITE_SETTINGS.siteName,
+        logoUrl:
+          brand.logoUrl !== undefined
+            ? brand.logoUrl
+            : legacy.logoUrl !== undefined
+              ? legacy.logoUrl
+              : DEFAULT_SITE_SETTINGS.logoUrl,
+        faviconUrl:
+          brand.faviconUrl !== undefined
+            ? brand.faviconUrl
+            : legacy.faviconUrl !== undefined
+              ? legacy.faviconUrl
+              : DEFAULT_SITE_SETTINGS.faviconUrl,
+        whatsappNumber:
+          ops.whatsappNumber?.trim() ||
+          legacy.whatsappNumber?.trim() ||
+          DEFAULT_SITE_SETTINGS.whatsappNumber,
+        bankDetails: mergedBank,
+        boostPriceLkr:
+          typeof ops.boostPriceLkr === 'number'
+            ? ops.boostPriceLkr
+            : typeof legacy.boostPriceLkr === 'number'
+              ? legacy.boostPriceLkr
+              : DEFAULT_SITE_SETTINGS.boostPriceLkr,
+        tagline: DEFAULT_SITE_SETTINGS.tagline,
+      };
 
-    // Dedicated Staff operational settings (`settings/operations`) — WhatsApp + Bank + Boost price
-    const unsubOps = onSnapshot(
-      doc(db, 'settings', 'operations'),
-      (snap) => {
-        if (snap.exists()) {
-          const data = snap.data() as Partial<SiteSettings>;
-          setOperations((prev) => ({
-            whatsappNumber: data.whatsappNumber?.trim() || prev.whatsappNumber,
-            bankDetails: data.bankDetails
-              ? {
-                  bankName: data.bankDetails.bankName ?? prev.bankDetails.bankName,
-                  bankBranch: data.bankDetails.bankBranch ?? prev.bankDetails.bankBranch,
-                  accountName: data.bankDetails.accountName ?? prev.bankDetails.accountName,
-                  accountNumber: data.bankDetails.accountNumber ?? prev.bankDetails.accountNumber,
-                }
-              : prev.bankDetails,
-            boostPriceLkr:
-              typeof data.boostPriceLkr === 'number' ? data.boostPriceLkr : prev.boostPriceLkr,
-          }));
-        }
-      },
-      () => {}
-    );
+      const pkgData = packagesSnap?.exists()
+        ? (packagesSnap.data() as { items?: SubscriptionPackage[] })
+        : null;
+      const nextPackages =
+        Array.isArray(pkgData?.items) && pkgData.items.length > 0
+          ? pkgData.items
+          : DEFAULT_PACKAGES;
 
-    const unsubPackages = onSnapshot(
-      doc(db, 'settings', 'packages'),
-      (snap) => {
-        if (snap.exists()) {
-          const data = snap.data() as { items?: SubscriptionPackage[] };
-          if (Array.isArray(data.items) && data.items.length > 0) {
-            setPackages(data.items);
-          }
-        }
-        done();
-      },
-      () => done()
-    );
-
-    const reviewsQuery = query(collection(db, 'reviews'), orderBy('createdAt', 'desc'));
-    const unsubReviews = onSnapshot(
-      reviewsQuery,
-      (snap) => {
-        if (!snap.empty) {
-          setReviews(
-            snap.docs.map((d) => ({
+      const nextReviews =
+        reviewsSnap && !reviewsSnap.empty
+          ? reviewsSnap.docs.map((d) => ({
               id: d.id,
               ...(d.data() as Omit<ReviewItem, 'id'>),
             }))
-          );
-        } else {
-          setReviews(DEFAULT_REVIEWS);
-        }
-      },
-      () => setReviews(DEFAULT_REVIEWS)
-    );
+          : DEFAULT_REVIEWS;
 
-    return () => {
-      unsubLegacySite();
-      unsubBranding();
-      unsubOps();
-      unsubPackages();
-      unsubReviews();
-    };
+      setSiteSettings(nextSettings);
+      setPackages(nextPackages);
+      setReviews(nextReviews);
+
+      try {
+        localStorage.setItem(
+          CACHE_KEY,
+          JSON.stringify({
+            siteSettings: nextSettings,
+            packages: nextPackages,
+            reviews: nextReviews,
+          })
+        );
+      } catch {
+        // ignore storage quota errors
+      }
+    } finally {
+      setLoadingConfig(false);
+    }
   }, []);
 
-  const siteSettings: SiteSettings = {
-    siteName: branding.siteName,
-    logoUrl: branding.logoUrl,
-    faviconUrl: branding.faviconUrl,
-    whatsappNumber: operations.whatsappNumber,
-    bankDetails: operations.bankDetails,
-    boostPriceLkr: operations.boostPriceLkr,
-    tagline: DEFAULT_SITE_SETTINGS.tagline,
-  };
+  useEffect(() => {
+    refreshSiteConfig();
+  }, [refreshSiteConfig]);
 
   useEffect(() => {
     if (siteSettings.siteName) {
@@ -183,6 +193,7 @@ export const SiteConfigProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         packages,
         reviews,
         loadingConfig,
+        refreshSiteConfig,
       }}
     >
       {children}

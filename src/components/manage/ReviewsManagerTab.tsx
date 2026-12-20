@@ -12,9 +12,11 @@ import {
 import { Star, Upload, Trash2, Edit3, Check } from 'lucide-react';
 import { db } from '../../lib/firebase';
 import { compressAndUploadImage, compressImageClientSide } from '../../lib/imageCompression';
+import { useSiteConfig } from '../../contexts/SiteConfigContext';
 import { ReviewItem } from '../../types';
 
 export const ReviewsManagerTab: React.FC = () => {
+  const { refreshSiteConfig } = useSiteConfig();
   const [reviews, setReviews] = useState<ReviewItem[]>([]);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [name, setName] = useState('');
@@ -136,6 +138,7 @@ export const ReviewsManagerTab: React.FC = () => {
         setFeedback({ type: 'ok', text: 'New review published to the home page.' });
       }
       resetForm();
+      void refreshSiteConfig();
     } catch (err) {
       setFeedback({
         type: 'err',
@@ -150,6 +153,7 @@ export const ReviewsManagerTab: React.FC = () => {
     try {
       await deleteDoc(doc(db, 'reviews', id));
       if (editingId === id) resetForm();
+      void refreshSiteConfig();
     } catch (err) {
       setFeedback({
         type: 'err',

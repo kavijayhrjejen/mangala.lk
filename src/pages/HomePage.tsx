@@ -60,6 +60,9 @@ export const HomePage: React.FC = () => {
               <img
                 src={HERO_COUPLE_IMAGE}
                 alt="Sri Lankan couple in traditional ivory and burgundy attire"
+                loading="eager"
+                fetchPriority="high"
+                decoding="async"
                 referrerPolicy="no-referrer"
                 className="h-full min-h-[300px] w-full object-cover object-center lg:min-h-[440px]"
               />
@@ -141,6 +144,8 @@ export const HomePage: React.FC = () => {
                 <img
                   src={HERITAGE_LAMP_IMAGE}
                   alt="Traditional Sri Lankan brass oil lamp with white jasmine blossoms"
+                  loading="lazy"
+                  decoding="async"
                   referrerPolicy="no-referrer"
                   className="h-full min-h-[260px] w-full object-cover"
                 />

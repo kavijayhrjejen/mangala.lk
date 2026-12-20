@@ -10,7 +10,7 @@ interface SiteSettingsTabProps {
 }
 
 export const SiteSettingsTab: React.FC<SiteSettingsTabProps> = ({ isAdmin }) => {
-  const { siteSettings } = useSiteConfig();
+  const { siteSettings, refreshSiteConfig } = useSiteConfig();
 
   // Admin-only Branding state (`settings/branding`)
   const [siteName, setSiteName] = useState(siteSettings.siteName);
@@ -129,6 +129,7 @@ export const SiteSettingsTab: React.FC<SiteSettingsTabProps> = ({ isAdmin }) => 
         },
         { merge: true }
       );
+      await refreshSiteConfig();
       setBrandingStatus({
         type: 'ok',
         text: 'Site branding saved. Header, favicon, watermark name, and page titles updated live.',
@@ -165,6 +166,7 @@ export const SiteSettingsTab: React.FC<SiteSettingsTabProps> = ({ isAdmin }) => 
         },
         { merge: true }
       );
+      await refreshSiteConfig();
       setOpsStatus({
         type: 'ok',
         text: 'WhatsApp number, boost pricing, and bank transfer details updated live across checkout modals.',
