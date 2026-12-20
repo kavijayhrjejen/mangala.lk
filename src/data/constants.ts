@@ -5,7 +5,7 @@ import {
 } from '../types';
 import { DEFAULT_WHATSAPP_NUMBER } from '../lib/firebase';
 
-export const HERO_COUPLE_IMAGE = '/assets/hero-couple.webp';
+export const HERO_COUPLE_IMAGE = '/assets/hero-poruwa-couple.webp';
 export const HERITAGE_LAMP_IMAGE = '/assets/heritage-lamp.webp';
 
 export const SRI_LANKAN_DISTRICTS = [

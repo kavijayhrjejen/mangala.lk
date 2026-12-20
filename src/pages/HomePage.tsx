@@ -59,7 +59,7 @@ export const HomePage: React.FC = () => {
             <div className="h-full overflow-hidden border border-[#E6DFD3] bg-[#F2ECE2]">
               <img
                 src={HERO_COUPLE_IMAGE}
-                alt="Sri Lankan couple in traditional ivory and burgundy attire"
+                alt="Sri Lankan couple in traditional Kandyan Nilame attire and bridal Osariya on a traditional Poruwa"
                 loading="eager"
                 fetchPriority="high"
                 decoding="async"
