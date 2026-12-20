@@ -12,6 +12,7 @@ import {
   EyeOff,
 } from 'lucide-react';
 import { db, isProfilePhotoBlurred } from '../lib/firebase';
+import { cacheProfile, invalidateDirectoryCache } from '../lib/profileCache';
 import {
   compressAndUploadImage,
   compressImageClientSide,
@@ -326,6 +327,8 @@ export const CreateProfilePage: React.FC = () => {
       };
 
       await setDoc(doc(db, 'profiles', firebaseUser.uid), profilePayload, { merge: true });
+      cacheProfile({ id: firebaseUser.uid, ...profilePayload });
+      invalidateDirectoryCache();
 
       try {
         await updateDoc(doc(db, 'users', firebaseUser.uid), {
@@ -341,7 +344,9 @@ export const CreateProfilePage: React.FC = () => {
         // user doc sync optional
       }
 
-      navigate(`/proposals/${firebaseUser.uid}`);
+      navigate(`/proposals/${firebaseUser.uid}`, {
+        state: { prefetchedProfile: { id: firebaseUser.uid, ...profilePayload } },
+      });
     } catch (err) {
       setError(
         err instanceof Error

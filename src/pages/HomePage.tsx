@@ -7,6 +7,7 @@ import { useProfiles } from '../hooks/useProfiles';
 import { useDocumentMeta } from '../hooks/useDocumentMeta';
 import { HERO_COUPLE_IMAGE, HERITAGE_LAMP_IMAGE } from '../data/constants';
 import { ProfileCard } from '../components/ProfileCard';
+import { ProfileGridSkeleton } from '../components/Skeletons';
 
 export const HomePage: React.FC = () => {
   const { t } = useLanguage();
@@ -108,13 +109,8 @@ export const HomePage: React.FC = () => {
         </div>
 
         {loading ? (
-          <div className="mt-8 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
-            {[1, 2, 3, 4].map((n) => (
-              <div
-                key={n}
-                className="h-[420px] animate-pulse border border-[#E6DFD3] bg-white"
-              />
-            ))}
+          <div className="mt-8">
+            <ProfileGridSkeleton count={4} columns="4" />
           </div>
         ) : featuredProfiles.length === 0 ? (
           <div className="mt-8 border border-[#E6DFD3] bg-white px-6 py-12 text-center">

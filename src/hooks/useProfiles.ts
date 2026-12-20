@@ -10,6 +10,11 @@ import {
   startAfter,
 } from 'firebase/firestore';
 import { db, isProfileFeatured } from '../lib/firebase';
+import {
+  cacheProfiles,
+  getDirectoryCache,
+  setDirectoryCache,
+} from '../lib/profileCache';
 import { MatrimonialProfile } from '../types';
 
 const PAGE_SIZE = 12;
@@ -24,14 +29,28 @@ function sortFeaturedFirst(list: MatrimonialProfile[]): MatrimonialProfile[] {
 }
 
 export function useProfiles() {
-  const [profiles, setProfiles] = useState<MatrimonialProfile[]>([]);
-  const [lastVisible, setLastVisible] =
-    useState<QueryDocumentSnapshot<DocumentData> | null>(null);
-  const [hasMore, setHasMore] = useState<boolean>(false);
-  const [loading, setLoading] = useState<boolean>(true);
+  const initialCache = getDirectoryCache();
+
+  const [profiles, setProfiles] = useState<MatrimonialProfile[]>(
+    () => initialCache?.profiles ?? []
+  );
+  const [lastVisible, setLastVisible] = useState<QueryDocumentSnapshot<DocumentData> | null>(
+    () => initialCache?.lastVisible ?? null
+  );
+  const [hasMore, setHasMore] = useState<boolean>(() => initialCache?.hasMore ?? false);
+  const [loading, setLoading] = useState<boolean>(() => !initialCache);
   const [loadingMore, setLoadingMore] = useState<boolean>(false);
 
-  const loadInitial = useCallback(async () => {
+  const loadInitial = useCallback(async (forceRefresh = false) => {
+    const cached = !forceRefresh ? getDirectoryCache() : null;
+    if (cached) {
+      setProfiles(cached.profiles);
+      setLastVisible(cached.lastVisible);
+      setHasMore(cached.hasMore);
+      setLoading(false);
+      return;
+    }
+
     setLoading(true);
     try {
       const q = query(
@@ -47,9 +66,19 @@ export function useProfiles() {
         }))
         .filter((p) => p.isLive !== false && p.isPaused !== true);
 
-      setLastVisible(snap.docs.length > 0 ? snap.docs[snap.docs.length - 1] : null);
-      setHasMore(snap.docs.length === PAGE_SIZE);
-      setProfiles(sortFeaturedFirst(liveDocs));
+      const sorted = sortFeaturedFirst(liveDocs);
+      const lastDoc = snap.docs.length > 0 ? snap.docs[snap.docs.length - 1] : null;
+      const more = snap.docs.length === PAGE_SIZE;
+
+      setDirectoryCache({
+        profiles: sorted,
+        lastVisible: lastDoc,
+        hasMore: more,
+      });
+
+      setLastVisible(lastDoc);
+      setHasMore(more);
+      setProfiles(sorted);
     } catch {
       setProfiles([]);
       setHasMore(false);
@@ -59,7 +88,7 @@ export function useProfiles() {
   }, []);
 
   useEffect(() => {
-    loadInitial();
+    loadInitial(false);
   }, [loadInitial]);
 
   const loadMore = useCallback(async () => {
@@ -80,14 +109,25 @@ export function useProfiles() {
         }))
         .filter((p) => p.isLive !== false && p.isPaused !== true);
 
-      setLastVisible(snap.docs.length > 0 ? snap.docs[snap.docs.length - 1] : null);
-      setHasMore(snap.docs.length === PAGE_SIZE);
+      cacheProfiles(nextDocs);
+      const lastDoc = snap.docs.length > 0 ? snap.docs[snap.docs.length - 1] : null;
+      const more = snap.docs.length === PAGE_SIZE;
+      setLastVisible(lastDoc);
+      setHasMore(more);
 
       if (nextDocs.length > 0) {
         setProfiles((prev) => {
           const seen = new Set(prev.map((item) => item.id));
-          const merged = [...prev, ...nextDocs.filter((item) => !seen.has(item.id))];
-          return sortFeaturedFirst(merged);
+          const merged = sortFeaturedFirst([
+            ...prev,
+            ...nextDocs.filter((item) => !seen.has(item.id)),
+          ]);
+          setDirectoryCache({
+            profiles: merged,
+            lastVisible: lastDoc,
+            hasMore: more,
+          });
+          return merged;
         });
       }
     } catch {
@@ -97,5 +137,12 @@ export function useProfiles() {
     }
   }, [lastVisible, loadingMore, hasMore]);
 
-  return { profiles, loading, loadingMore, hasMore, loadMore, refresh: loadInitial };
+  return {
+    profiles,
+    loading,
+    loadingMore,
+    hasMore,
+    loadMore,
+    refresh: () => loadInitial(true),
+  };
 }

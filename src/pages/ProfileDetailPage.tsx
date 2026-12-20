@@ -1,6 +1,15 @@
 import React, { useEffect, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
-import { addDoc, collection, doc, getDoc } from 'firebase/firestore';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
+import {
+  addDoc,
+  collection,
+  doc,
+  getDoc,
+  getDocs,
+  limit,
+  query,
+  where,
+} from 'firebase/firestore';
 import {
   ArrowLeft,
   Lock,
@@ -25,37 +34,53 @@ import {
   isProfileFeatured,
   isProfilePhotoBlurred,
 } from '../lib/firebase';
+import { cacheProfile, getCachedProfile } from '../lib/profileCache';
 import { useLanguage } from '../contexts/LanguageContext';
 import { useSiteConfig } from '../contexts/SiteConfigContext';
 import { useAuth } from '../contexts/AuthContext';
-import { useProfiles } from '../hooks/useProfiles';
 import { useDocumentMeta } from '../hooks/useDocumentMeta';
 import { HERO_COUPLE_IMAGE } from '../data/constants';
 import { MatrimonialProfile, ReportReason } from '../types';
 import { GenderRoleBadge } from '../components/GenderRoleBadge';
-import { ProtectedPhotoAvatar } from '../components/ProtectedPhotoAvatar';
+import { ProfileImage } from '../components/ProfileImage';
+import { ProfileDetailSkeleton } from '../components/Skeletons';
+
+interface ProfileLocationState {
+  prefetchedProfile?: MatrimonialProfile;
+}
 
 export const ProfileDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
+  const location = useLocation();
   const navigate = useNavigate();
   const { t } = useLanguage();
   const { siteSettings } = useSiteConfig();
   const {
     firebaseUser,
     userRecord,
+    myProfile,
     isStaff,
     hasActivePaidPlan,
     unlockProfileContact,
     sendInterest,
     toggleSavedProfile,
   } = useAuth();
-  const { profiles, loading } = useProfiles();
 
-  const [directProfile, setDirectProfile] = useState<MatrimonialProfile | null>(null);
-  const [fetchingDirect, setFetchingDirect] = useState(false);
+  const prefetchedFromRoute = (location.state as ProfileLocationState | null)?.prefetchedProfile;
+
+  // Instant zero-wait initial profile from Router navigation state, in-memory cache, or own profile
+  const resolveInstantProfile = (): MatrimonialProfile | null => {
+    if (prefetchedFromRoute && prefetchedFromRoute.id === id) return prefetchedFromRoute;
+    const cached = getCachedProfile(id);
+    if (cached) return cached;
+    if (myProfile && myProfile.id === id) return myProfile;
+    return null;
+  };
+
+  const [profile, setProfile] = useState<MatrimonialProfile | null>(resolveInstantProfile);
+  const [loadingProfile, setLoadingProfile] = useState<boolean>(() => !resolveInstantProfile());
 
   const [selectedPhotoIdx, setSelectedPhotoIdx] = useState(0);
-  const [imgFailed, setImgFailed] = useState(false);
   const [actionMsg, setActionMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [busyUnlock, setBusyUnlock] = useState(false);
   const [busyInterest, setBusyInterest] = useState(false);
@@ -68,32 +93,60 @@ export const ProfileDetailPage: React.FC = () => {
   const [submittingReport, setSubmittingReport] = useState(false);
   const [reportDone, setReportDone] = useState(false);
 
-  const listedProfile = profiles.find((p) => p.id === id);
-
-  // If opened directly via shared link beyond page 1, fetch document directly from Firestore
+  // Parallel background refresh (Profile doc + Interest check via Promise.all — zero sequential waterfalls)
   useEffect(() => {
-    if (!id || listedProfile) return;
+    if (!id) return;
     let active = true;
-    setFetchingDirect(true);
-    getDoc(doc(db, 'profiles', id))
-      .then((snap) => {
-        if (active && snap.exists()) {
-          setDirectProfile({
-            id: snap.id,
-            ...(snap.data() as Omit<MatrimonialProfile, 'id'>),
-          });
+
+    const instant = resolveInstantProfile();
+    if (instant) {
+      setProfile(instant);
+      setLoadingProfile(false);
+    } else {
+      setProfile(null);
+      setLoadingProfile(true);
+    }
+    setSelectedPhotoIdx(0);
+
+    const profilePromise = getDoc(doc(db, 'profiles', id)).catch(() => null);
+    const interestPromise = firebaseUser
+      ? getDocs(
+          query(
+            collection(db, 'interests'),
+            where('fromUid', '==', firebaseUser.uid),
+            where('toProfileId', '==', id),
+            limit(1)
+          )
+        ).catch(() => null)
+      : Promise.resolve(null);
+
+    Promise.all([profilePromise, interestPromise])
+      .then(([profileSnap, interestSnap]) => {
+        if (!active) return;
+
+        if (profileSnap && profileSnap.exists()) {
+          const freshProfile: MatrimonialProfile = {
+            id: profileSnap.id,
+            ...(profileSnap.data() as Omit<MatrimonialProfile, 'id'>),
+          };
+          cacheProfile(freshProfile);
+          setProfile(freshProfile);
+        }
+
+        if (interestSnap && !interestSnap.empty) {
+          setInterestSentLocal(true);
+        } else {
+          setInterestSentLocal(false);
         }
       })
-      .catch(() => {})
       .finally(() => {
-        if (active) setFetchingDirect(false);
+        if (active) setLoadingProfile(false);
       });
+
     return () => {
       active = false;
     };
-  }, [id, listedProfile]);
-
-  const profile = listedProfile || directProfile;
+  }, [id, firebaseUser?.uid]);
 
   // Dynamic OpenGraph & Twitter Cards (STRICTLY anonymous Profile ID — never real name or blurred private photo)
   useDocumentMeta({
@@ -109,12 +162,8 @@ export const ProfileDetailPage: React.FC = () => {
         : HERO_COUPLE_IMAGE,
   });
 
-  if (loading || fetchingDirect) {
-    return (
-      <div className="mx-auto max-w-5xl px-4 py-12 sm:px-6">
-        <div className="h-[520px] animate-pulse border border-[#E6DFD3] bg-white" />
-      </div>
-    );
+  if (!profile && loadingProfile) {
+    return <ProfileDetailSkeleton />;
   }
 
   if (!profile) {
@@ -312,23 +361,17 @@ export const ProfileDetailPage: React.FC = () => {
       <div className="mt-6 grid grid-cols-1 gap-8 lg:grid-cols-12 lg:gap-10">
         {/* Left: Portrait Gallery */}
         <div className="lg:col-span-5">
-          <div className="relative aspect-[3/4] overflow-hidden border border-[#E6DFD3] bg-[#F2ECE2]">
-            {!shouldBlurPhotos && activePhoto && !imgFailed ? (
-              <img
-                src={activePhoto}
-                alt={`Proposal ${profile.profileCode}`}
-                referrerPolicy="no-referrer"
-                onError={() => setImgFailed(true)}
-                className="h-full w-full object-cover object-top"
-              />
-            ) : (
-              <ProtectedPhotoAvatar
-                gender={profile.gender}
-                mode={shouldBlurPhotos ? 'protected' : 'no_photo'}
-                hint={shouldBlurPhotos ? t.photoUnlockHint : undefined}
-                size="lg"
-              />
-            )}
+          <div className="border border-[#E6DFD3]">
+            <ProfileImage
+              src={activePhoto}
+              alt={`Proposal ${profile.profileCode}`}
+              gender={profile.gender}
+              isProtected={shouldBlurPhotos}
+              priority={true}
+              aspectClass="aspect-[3/4]"
+              hint={shouldBlurPhotos ? t.photoUnlockHint : undefined}
+              size="lg"
+            />
           </div>
 
           {canViewFullDetails && photos.length > 1 && (
@@ -337,30 +380,22 @@ export const ProfileDetailPage: React.FC = () => {
                 <button
                   key={photoUrl.slice(0, 24) + idx}
                   type="button"
-                  onClick={() => {
-                    setImgFailed(false);
-                    setSelectedPhotoIdx(idx);
-                  }}
-                  className={`aspect-square overflow-hidden border transition-colors ${
+                  onClick={() => setSelectedPhotoIdx(idx)}
+                  className={`overflow-hidden border transition-colors ${
                     selectedPhotoIdx === idx
                       ? 'border-[#6B1D2F]'
                       : 'border-[#E6DFD3] opacity-75 hover:opacity-100'
                   }`}
                 >
-                  {shouldBlurPhotos ? (
-                    <ProtectedPhotoAvatar
-                      gender={profile.gender}
-                      mode="protected"
-                      size="sm"
-                    />
-                  ) : (
-                    <img
-                      src={photoUrl}
-                      alt={`${profile.profileCode} ${idx + 1}`}
-                      referrerPolicy="no-referrer"
-                      className="h-full w-full object-cover"
-                    />
-                  )}
+                  <ProfileImage
+                    src={photoUrl}
+                    alt={`${profile.profileCode} ${idx + 1}`}
+                    gender={profile.gender}
+                    isProtected={shouldBlurPhotos}
+                    priority={false}
+                    aspectClass="aspect-square"
+                    size="sm"
+                  />
                 </button>
               ))}
             </div>

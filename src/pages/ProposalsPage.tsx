@@ -6,6 +6,7 @@ import { useProfiles } from '../hooks/useProfiles';
 import { useDocumentMeta } from '../hooks/useDocumentMeta';
 import { RELIGIONS, SRI_LANKAN_DISTRICTS } from '../data/constants';
 import { ProfileCard } from '../components/ProfileCard';
+import { ProfileGridSkeleton } from '../components/Skeletons';
 
 export const ProposalsPage: React.FC = () => {
   const { t } = useLanguage();
@@ -190,13 +191,8 @@ export const ProposalsPage: React.FC = () => {
 
       {/* Results Grid */}
       {loading ? (
-        <div className="mt-8 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
-          {[1, 2, 3, 4].map((n) => (
-            <div
-              key={n}
-              className="h-[420px] animate-pulse border border-[#E6DFD3] bg-white"
-            />
-          ))}
+        <div className="mt-8">
+          <ProfileGridSkeleton count={8} columns="4" />
         </div>
       ) : filteredProfiles.length === 0 ? (
         <div className="mt-10 border border-[#E6DFD3] bg-white px-6 py-16 text-center">

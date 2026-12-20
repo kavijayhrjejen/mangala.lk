@@ -12,12 +12,14 @@ import {
   MessageCircle,
 } from 'lucide-react';
 import { db, isProfileFeatured } from '../lib/firebase';
+import { invalidateDirectoryCache } from '../lib/profileCache';
 import { useLanguage } from '../contexts/LanguageContext';
 import { useSiteConfig } from '../contexts/SiteConfigContext';
 import { useAuth } from '../contexts/AuthContext';
 import { useProfiles } from '../hooks/useProfiles';
 import { ProfileCard } from '../components/ProfileCard';
 import { CheckoutModal } from '../components/CheckoutModal';
+import { DashboardSkeleton, ProfileGridSkeleton } from '../components/Skeletons';
 import { InterestRecord } from '../types';
 
 type DashboardTab = 'overview' | 'recommended' | 'saved';
@@ -27,7 +29,7 @@ export const AccountPage: React.FC = () => {
   const { siteSettings, packages } = useSiteConfig();
   const { firebaseUser, userRecord, myProfile, loadingAuth, hasActivePaidPlan, signOut } =
     useAuth();
-  const { profiles } = useProfiles();
+  const { profiles, loading: loadingProfiles } = useProfiles();
   const navigate = useNavigate();
 
   const [activeTab, setActiveTab] = useState<DashboardTab>('overview');
@@ -127,11 +129,7 @@ export const AccountPage: React.FC = () => {
   }, [userRecord]);
 
   if (loadingAuth) {
-    return (
-      <div className="mx-auto max-w-5xl px-4 py-12 sm:px-6">
-        <div className="h-64 animate-pulse border border-[#E6DFD3] bg-white" />
-      </div>
-    );
+    return <DashboardSkeleton />;
   }
 
   if (!firebaseUser || !userRecord) {
@@ -170,6 +168,7 @@ export const AccountPage: React.FC = () => {
         isPaused: !myProfile.isPaused,
         updatedAt: new Date().toISOString(),
       });
+      invalidateDirectoryCache();
     } finally {
       setTogglingPause(false);
     }
@@ -504,7 +503,11 @@ export const AccountPage: React.FC = () => {
             </Link>
           </div>
 
-          {recommendedProfiles.length === 0 ? (
+          {loadingProfiles ? (
+            <div className="mt-6">
+              <ProfileGridSkeleton count={3} columns="3" />
+            </div>
+          ) : recommendedProfiles.length === 0 ? (
             <div className="mt-6 border border-[#E6DFD3] bg-white px-6 py-12 text-center">
               <p className="text-sm text-[#5E554E]">{t.noRecommendedYet}</p>
               <Link
@@ -531,7 +534,11 @@ export const AccountPage: React.FC = () => {
             {t.savedTitle}
           </h2>
 
-          {savedProfiles.length === 0 ? (
+          {loadingProfiles ? (
+            <div className="mt-6">
+              <ProfileGridSkeleton count={3} columns="3" />
+            </div>
+          ) : savedProfiles.length === 0 ? (
             <div className="mt-6 border border-[#E6DFD3] bg-white px-6 py-12 text-center">
               <p className="text-sm text-[#5E554E]">{t.noSavedYet}</p>
               <Link

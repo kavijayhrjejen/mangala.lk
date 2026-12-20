@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { BadgeCheck, Bookmark } from 'lucide-react';
 import { MatrimonialProfile } from '../types';
@@ -9,8 +9,9 @@ import {
   isProfileFeatured,
   isProfilePhotoBlurred,
 } from '../lib/firebase';
+import { cacheProfile } from '../lib/profileCache';
 import { GenderRoleBadge } from './GenderRoleBadge';
-import { ProtectedPhotoAvatar } from './ProtectedPhotoAvatar';
+import { ProfileImage } from './ProfileImage';
 
 interface ProfileCardProps {
   profile: MatrimonialProfile;
@@ -20,7 +21,6 @@ export const ProfileCard: React.FC<ProfileCardProps> = ({ profile }) => {
   const { t } = useLanguage();
   const { firebaseUser, userRecord, isStaff, toggleSavedProfile } = useAuth();
   const navigate = useNavigate();
-  const [imgFailed, setImgFailed] = useState(false);
 
   const isOwnProfile = Boolean(firebaseUser && profile.uid === firebaseUser.uid);
   const isUnlockedByUser = Boolean(userRecord?.unlockedProfileIds?.includes(profile.id));
@@ -31,7 +31,6 @@ export const ProfileCard: React.FC<ProfileCardProps> = ({ profile }) => {
   const isSaved = Boolean(userRecord?.savedProfileIds?.includes(profile.id));
   const featured = isProfileFeatured(profile.featuredUntil);
   const primaryPhoto = profile.photos?.[0];
-  const showClearPhoto = Boolean(!shouldBlurPhoto && primaryPhoto && !imgFailed);
 
   const lastActiveText = formatLastActive(profile.lastActiveAt || profile.updatedAt, {
     today: t.activeToday,
@@ -53,36 +52,33 @@ export const ProfileCard: React.FC<ProfileCardProps> = ({ profile }) => {
   return (
     <Link
       to={`/proposals/${profile.id}`}
+      state={{ prefetchedProfile: profile }}
+      onClick={() => cacheProfile(profile)}
       className={`group flex flex-col border bg-white transition-colors duration-150 ${
         featured
           ? 'border-[#B89352] hover:border-[#6B1D2F]'
           : 'border-[#E6DFD3] hover:border-[#B89352]'
       }`}
     >
-      {/* Portrait Container (3:4 editorial ratio) */}
-      <div className="relative aspect-[3/4] w-full overflow-hidden bg-[#F2ECE2]">
-        {showClearPhoto ? (
-          <img
-            src={primaryPhoto}
-            alt={`Proposal ${profile.profileCode}`}
-            referrerPolicy="no-referrer"
-            onError={() => setImgFailed(true)}
-            className="h-full w-full object-cover object-top transition-transform duration-300 group-hover:scale-[1.02]"
-          />
-        ) : (
-          <ProtectedPhotoAvatar
-            gender={profile.gender}
-            mode={shouldBlurPhoto ? 'protected' : 'no_photo'}
-            size="md"
-          />
-        )}
+      {/* Portrait Container (3:4 editorial ratio with shimmer + fade-in) */}
+      <div className="relative w-full">
+        <ProfileImage
+          src={primaryPhoto}
+          alt={`Proposal ${profile.profileCode}`}
+          gender={profile.gender}
+          isProtected={shouldBlurPhoto}
+          priority={false}
+          aspectClass="aspect-[3/4]"
+          size="md"
+          hoverZoom
+        />
 
         {/* Shortlist / Bookmark Action */}
         <button
           type="button"
           onClick={handleBookmarkClick}
           aria-label={isSaved ? t.savedShortlistBtn : t.saveShortlistBtn}
-          className={`absolute right-2.5 top-2.5 flex h-9 w-9 items-center justify-center border transition-colors ${
+          className={`absolute right-2.5 top-2.5 z-10 flex h-9 w-9 items-center justify-center border transition-colors ${
             isSaved
               ? 'border-[#6B1D2F] bg-[#6B1D2F] text-white'
               : 'border-[#E6DFD3]/90 bg-white/90 text-[#1F1A17] hover:border-[#6B1D2F] hover:text-[#6B1D2F]'
