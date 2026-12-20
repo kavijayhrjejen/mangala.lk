@@ -11,7 +11,6 @@ import {
 } from 'firebase/firestore';
 import { db, isProfileFeatured } from '../lib/firebase';
 import { MatrimonialProfile } from '../types';
-import { INITIAL_SHOWCASE_PROFILES } from '../data/constants';
 
 const PAGE_SIZE = 12;
 
@@ -25,9 +24,7 @@ function sortFeaturedFirst(list: MatrimonialProfile[]): MatrimonialProfile[] {
 }
 
 export function useProfiles() {
-  const [profiles, setProfiles] = useState<MatrimonialProfile[]>(() =>
-    sortFeaturedFirst(INITIAL_SHOWCASE_PROFILES)
-  );
+  const [profiles, setProfiles] = useState<MatrimonialProfile[]>([]);
   const [lastVisible, setLastVisible] =
     useState<QueryDocumentSnapshot<DocumentData> | null>(null);
   const [hasMore, setHasMore] = useState<boolean>(false);
@@ -52,16 +49,9 @@ export function useProfiles() {
 
       setLastVisible(snap.docs.length > 0 ? snap.docs[snap.docs.length - 1] : null);
       setHasMore(snap.docs.length === PAGE_SIZE);
-
-      if (liveDocs.length >= 4) {
-        setProfiles(sortFeaturedFirst(liveDocs));
-      } else if (liveDocs.length > 0) {
-        setProfiles(sortFeaturedFirst([...liveDocs, ...INITIAL_SHOWCASE_PROFILES]));
-      } else {
-        setProfiles(sortFeaturedFirst(INITIAL_SHOWCASE_PROFILES));
-      }
+      setProfiles(sortFeaturedFirst(liveDocs));
     } catch {
-      setProfiles(sortFeaturedFirst(INITIAL_SHOWCASE_PROFILES));
+      setProfiles([]);
       setHasMore(false);
     } finally {
       setLoading(false);

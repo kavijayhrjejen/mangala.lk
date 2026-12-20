@@ -11,7 +11,7 @@ import { ProfileCard } from '../components/ProfileCard';
 export const HomePage: React.FC = () => {
   const { t } = useLanguage();
   const { siteSettings, reviews } = useSiteConfig();
-  const { profiles } = useProfiles();
+  const { profiles, loading } = useProfiles();
 
   useDocumentMeta({
     title: `${siteSettings.siteName} — Private Sri Lankan Matrimonial Proposals`,
@@ -107,11 +107,33 @@ export const HomePage: React.FC = () => {
           </Link>
         </div>
 
-        <div className="mt-8 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
-          {featuredProfiles.map((profile) => (
-            <ProfileCard key={profile.id} profile={profile} />
-          ))}
-        </div>
+        {loading ? (
+          <div className="mt-8 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
+            {[1, 2, 3, 4].map((n) => (
+              <div
+                key={n}
+                className="h-[420px] animate-pulse border border-[#E6DFD3] bg-white"
+              />
+            ))}
+          </div>
+        ) : featuredProfiles.length === 0 ? (
+          <div className="mt-8 border border-[#E6DFD3] bg-white px-6 py-12 text-center">
+            <p className="font-editorial text-xl text-[#1F1A17]">{t.noProfilesFound}</p>
+            <p className="mt-2 text-sm text-[#5E554E]">{t.featuredSubheading}</p>
+            <Link
+              to="/create-profile"
+              className="mt-6 inline-flex min-h-[44px] items-center bg-[#6B1D2F] px-6 py-2.5 text-xs font-medium text-white hover:bg-[#541524]"
+            >
+              {t.heroSecondaryCta}
+            </Link>
+          </div>
+        ) : (
+          <div className="mt-8 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
+            {featuredProfiles.map((profile) => (
+              <ProfileCard key={profile.id} profile={profile} />
+            ))}
+          </div>
+        )}
       </section>
 
       {/* Editorial Process Section */}

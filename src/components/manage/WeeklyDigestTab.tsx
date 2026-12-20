@@ -3,7 +3,6 @@ import { collection, getDocs, limit, orderBy, query } from 'firebase/firestore';
 import { Copy, Check, RefreshCw } from 'lucide-react';
 import { db } from '../../lib/firebase';
 import { useSiteConfig } from '../../contexts/SiteConfigContext';
-import { INITIAL_SHOWCASE_PROFILES } from '../../data/constants';
 import { MatrimonialProfile } from '../../types';
 
 type DigestLang = 'en' | 'si' | 'ta';
@@ -36,13 +35,9 @@ export const WeeklyDigestTab: React.FC = () => {
         return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
       });
 
-      if (sorted.length >= 5) {
-        setRecentProfiles(sorted.slice(0, 5));
-      } else {
-        setRecentProfiles([...sorted, ...INITIAL_SHOWCASE_PROFILES].slice(0, 5));
-      }
+      setRecentProfiles(sorted.slice(0, 5));
     } catch {
-      setRecentProfiles(INITIAL_SHOWCASE_PROFILES.slice(0, 5));
+      setRecentProfiles([]);
     } finally {
       setLoading(false);
     }

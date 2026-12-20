@@ -72,7 +72,7 @@ export const ProfileDetailPage: React.FC = () => {
 
   // If opened directly via shared link beyond page 1, fetch document directly from Firestore
   useEffect(() => {
-    if (!id || listedProfile || id.startsWith('showcase-')) return;
+    if (!id || listedProfile) return;
     let active = true;
     setFetchingDirect(true);
     getDoc(doc(db, 'profiles', id))

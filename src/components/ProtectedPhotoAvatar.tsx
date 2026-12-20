@@ -3,7 +3,8 @@ import { Lock } from 'lucide-react';
 import { Gender } from '../types';
 import { useLanguage } from '../contexts/LanguageContext';
 
-export const BRIDE_PROTECTED_AVATAR = '/assets/aistudio/image_91bab843.png';
+export const BRIDE_PROTECTED_AVATAR = '/assets/aistudio/image_c1f083ae.png';
+export const GROOM_PROTECTED_AVATAR = '/assets/aistudio/image_32223b87.png';
 
 interface ProtectedPhotoAvatarProps {
   gender: Gender;
@@ -13,7 +14,7 @@ interface ProtectedPhotoAvatarProps {
 }
 
 /**
- * Gender-specific avatar displayed when a user has enabled "Blur / Hide My Photo"
+ * Gender-specific portrait avatars displayed when a user has enabled "Blur / Hide My Photo"
  * or has not uploaded a photo yet.
  */
 export const ProtectedPhotoAvatar: React.FC<ProtectedPhotoAvatarProps> = ({
@@ -29,65 +30,14 @@ export const ProtectedPhotoAvatar: React.FC<ProtectedPhotoAvatarProps> = ({
   return (
     <div
       className={`relative flex h-full w-full items-center justify-center overflow-hidden select-none ${
-        isBride
-          ? 'bg-[#FBF6F6]'
-          : 'bg-gradient-to-b from-[#F5F6F7] via-[#E8EDF2] to-[#D9E1E9]'
+        isBride ? 'bg-[#FBF6F6]' : 'bg-[#F4F7FA]'
       }`}
     >
-      {isBride ? (
-        <img
-          src={BRIDE_PROTECTED_AVATAR}
-          alt={t.roleBride}
-          className="h-full w-full object-cover object-center"
-        />
-      ) : (
-        /* Temporary Groom avatar until user uploads the Groom image */
-        <div
-          className={`relative flex h-full w-full items-end justify-center ${
-            isProtected ? 'blur-[1.5px]' : ''
-          }`}
-        >
-          <svg
-            viewBox="0 0 240 300"
-            fill="none"
-            xmlns="http://www.w3.org/2000/svg"
-            aria-hidden="true"
-            className="h-[84%] w-[84%] object-contain"
-          >
-            <circle cx="120" cy="110" r="56" fill="#2B3A4A" fillOpacity="0.06" />
-            <path
-              d="M84 105C83 82 99 66 120 66C141 66 157 82 156 105C153 91 142 82 120 82C98 82 87 91 84 105Z"
-              fill="#2B3A4A"
-              fillOpacity="0.48"
-            />
-            <path
-              d="M120 72C99 72 85 88 85 112C85 137 100 156 120 156C140 156 155 137 155 112C155 88 141 72 120 72Z"
-              fill="#3B4D60"
-              fillOpacity="0.54"
-            />
-            <path
-              d="M104 148H136V178C136 184 129 189 120 189C111 189 104 184 104 178V148Z"
-              fill="#3B4D60"
-              fillOpacity="0.44"
-            />
-            <path
-              d="M28 300C32 238 58 198 102 184L120 202L138 184C182 198 208 238 212 300H28Z"
-              fill="#2B3A4A"
-              fillOpacity="0.46"
-            />
-            <path
-              d="M102 184L120 226L138 184L120 202L102 184Z"
-              fill="#FAF7F2"
-              fillOpacity="0.55"
-            />
-            <path
-              d="M120 202L115 224L120 232L125 224L120 202Z"
-              fill="#B89352"
-              fillOpacity="0.38"
-            />
-          </svg>
-        </div>
-      )}
+      <img
+        src={isBride ? BRIDE_PROTECTED_AVATAR : GROOM_PROTECTED_AVATAR}
+        alt={isBride ? t.roleBride : t.roleGroom}
+        className="h-full w-full object-cover object-center"
+      />
 
       {/* Sleek Corner Lock + "Photo Protected" Label */}
       {size === 'sm' ? (
