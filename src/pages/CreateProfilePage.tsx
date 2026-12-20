@@ -27,6 +27,7 @@ import {
   SRI_LANKAN_DISTRICTS,
 } from '../data/constants';
 import { Gender } from '../types';
+import { ProtectedPhotoAvatar } from '../components/ProtectedPhotoAvatar';
 
 const MAX_VOICE_SECONDS = 15;
 
@@ -38,7 +39,7 @@ export const CreateProfilePage: React.FC = () => {
 
   const [name, setName] = useState('');
   const [age, setAge] = useState('27');
-  const [gender, setGender] = useState<Gender>('female');
+  const [gender, setGender] = useState<Gender | ''>('');
   const [height, setHeight] = useState<string>(HEIGHT_OPTIONS[7]);
   const [district, setDistrict] = useState<string>(SRI_LANKAN_DISTRICTS[0]);
   const [religion, setReligion] = useState<string>(RELIGIONS[0]);
@@ -106,6 +107,7 @@ export const CreateProfilePage: React.FC = () => {
     } else if (userRecord) {
       if (!name && userRecord.displayName) setName(userRecord.displayName);
       if (!contactPhone && userRecord.phone) setContactPhone(userRecord.phone);
+      if (!gender && userRecord.gender) setGender(userRecord.gender);
     }
   }, [myProfile, userRecord]);
 
@@ -273,6 +275,10 @@ export const CreateProfilePage: React.FC = () => {
     if (!firebaseUser || !userRecord) return;
 
     setError('');
+    if (!gender) {
+      setError(t.selectGenderError);
+      return;
+    }
     const parsedAge = Number(age);
     if (Number.isNaN(parsedAge) || parsedAge < 18 || parsedAge > 80) {
       setError('Age must be between 18 and 80.');
@@ -326,6 +332,7 @@ export const CreateProfilePage: React.FC = () => {
           hasProfile: true,
           profileId: firebaseUser.uid,
           displayName: name.trim(),
+          gender,
           phone: contactPhone.trim(),
           lastActiveAt: nowIso,
           updatedAt: nowIso,
@@ -416,26 +423,30 @@ export const CreateProfilePage: React.FC = () => {
 
           <div>
             <label className="block text-xs font-medium text-[#1F1A17]">
-              {t.fieldGender} *
+              {t.fieldGenderPrompt} *
             </label>
-            <div className="mt-1.5 grid grid-cols-2 border border-[#E6DFD3] bg-[#FAF7F2] p-0.5 text-xs">
+            <div className="mt-1.5 grid grid-cols-2 gap-2 text-xs">
               <button
                 type="button"
                 onClick={() => setGender('female')}
-                className={`h-10 font-medium transition-colors ${
-                  gender === 'female' ? 'bg-[#6B1D2F] text-white' : 'text-[#5E554E]'
+                className={`h-11 border px-3 font-medium transition-colors ${
+                  gender === 'female'
+                    ? 'border-[#6B1D2F] bg-[#6B1D2F] text-white'
+                    : 'border-[#E6DFD3] bg-[#FAF7F2]/60 text-[#1F1A17] hover:border-[#6B1D2F]'
                 }`}
               >
-                {t.genderFemale}
+                {t.roleBrideOption}
               </button>
               <button
                 type="button"
                 onClick={() => setGender('male')}
-                className={`h-10 font-medium transition-colors ${
-                  gender === 'male' ? 'bg-[#6B1D2F] text-white' : 'text-[#5E554E]'
+                className={`h-11 border px-3 font-medium transition-colors ${
+                  gender === 'male'
+                    ? 'border-[#2B3A4A] bg-[#2B3A4A] text-white'
+                    : 'border-[#E6DFD3] bg-[#FAF7F2]/60 text-[#1F1A17] hover:border-[#2B3A4A]'
                 }`}
               >
-                {t.genderMale}
+                {t.roleGroomOption}
               </button>
             </div>
           </div>
@@ -586,18 +597,19 @@ export const CreateProfilePage: React.FC = () => {
                 key={url.slice(0, 32) + idx}
                 className="relative aspect-[3/4] overflow-hidden border border-[#E6DFD3] bg-[#F2ECE2]"
               >
-                <img
-                  src={url}
-                  alt={`Upload ${idx + 1}`}
-                  referrerPolicy="no-referrer"
-                  className={`h-full w-full object-cover ${
-                    isPhotoBlurred ? 'scale-110 blur-xl' : ''
-                  }`}
-                />
-                {isPhotoBlurred && (
-                  <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-[#1F1A17]/35">
-                    <Lock className="h-5 w-5 text-white" />
-                  </div>
+                {isPhotoBlurred ? (
+                  <ProtectedPhotoAvatar
+                    gender={gender || 'female'}
+                    mode="protected"
+                    size="md"
+                  />
+                ) : (
+                  <img
+                    src={url}
+                    alt={`Upload ${idx + 1}`}
+                    referrerPolicy="no-referrer"
+                    className="h-full w-full object-cover"
+                  />
                 )}
                 <button
                   type="button"

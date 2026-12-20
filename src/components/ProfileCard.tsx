@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Lock, BadgeCheck, Bookmark } from 'lucide-react';
+import { BadgeCheck, Bookmark } from 'lucide-react';
 import { MatrimonialProfile } from '../types';
 import { useLanguage } from '../contexts/LanguageContext';
 import { useAuth } from '../contexts/AuthContext';
@@ -9,6 +9,8 @@ import {
   isProfileFeatured,
   isProfilePhotoBlurred,
 } from '../lib/firebase';
+import { GenderRoleBadge } from './GenderRoleBadge';
+import { ProtectedPhotoAvatar } from './ProtectedPhotoAvatar';
 
 interface ProfileCardProps {
   profile: MatrimonialProfile;
@@ -29,6 +31,7 @@ export const ProfileCard: React.FC<ProfileCardProps> = ({ profile }) => {
   const isSaved = Boolean(userRecord?.savedProfileIds?.includes(profile.id));
   const featured = isProfileFeatured(profile.featuredUntil);
   const primaryPhoto = profile.photos?.[0];
+  const showClearPhoto = Boolean(!shouldBlurPhoto && primaryPhoto && !imgFailed);
 
   const lastActiveText = formatLastActive(profile.lastActiveAt || profile.updatedAt, {
     today: t.activeToday,
@@ -58,37 +61,20 @@ export const ProfileCard: React.FC<ProfileCardProps> = ({ profile }) => {
     >
       {/* Portrait Container (3:4 editorial ratio) */}
       <div className="relative aspect-[3/4] w-full overflow-hidden bg-[#F2ECE2]">
-        {primaryPhoto && !imgFailed ? (
+        {showClearPhoto ? (
           <img
             src={primaryPhoto}
             alt={`Proposal ${profile.profileCode}`}
             referrerPolicy="no-referrer"
             onError={() => setImgFailed(true)}
-            className={`h-full w-full object-cover object-top transition-transform duration-300 ${
-              shouldBlurPhoto
-                ? 'scale-110 blur-xl brightness-95'
-                : 'group-hover:scale-[1.02]'
-            }`}
+            className="h-full w-full object-cover object-top transition-transform duration-300 group-hover:scale-[1.02]"
           />
         ) : (
-          <div className="flex h-full w-full flex-col items-center justify-center bg-[#F2ECE2] text-[#8A7F76]">
-            <span className="font-mono text-2xl font-semibold tracking-wider text-[#6B1D2F]/70">
-              {profile.profileCode}
-            </span>
-            <span className="mt-2 text-xs text-[#8A7F76]">{profile.district}</span>
-          </div>
-        )}
-
-        {/* Heavy Blur Privacy Lock Veil */}
-        {shouldBlurPhoto && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center bg-[#1F1A17]/40 px-4 text-center">
-            <div className="flex h-10 w-10 items-center justify-center border border-white/40 bg-[#1F1A17]/65 text-white">
-              <Lock className="h-4 w-4" />
-            </div>
-            <span className="mt-2.5 text-xs font-medium tracking-wide text-white">
-              {t.photoPrivateLabel}
-            </span>
-          </div>
+          <ProtectedPhotoAvatar
+            gender={profile.gender}
+            mode={shouldBlurPhoto ? 'protected' : 'no_photo'}
+            size="md"
+          />
         )}
 
         {/* Shortlist / Bookmark Action */}
@@ -109,15 +95,18 @@ export const ProfileCard: React.FC<ProfileCardProps> = ({ profile }) => {
       {/* Anonymous Editorial Details (STRICTLY Profile ID only — NEVER real name) */}
       <div className="flex flex-1 flex-col p-4 sm:p-5">
         {featured && (
-          <p className="mb-1 text-[11px] font-semibold tracking-wide text-[#B89352]">
+          <p className="mb-1.5 text-[11px] font-semibold tracking-wide text-[#B89352]">
             {t.featuredLabel}
           </p>
         )}
 
-        <div className="flex items-center justify-between gap-2">
-          <h3 className="font-mono text-lg font-semibold tracking-tight tabular-nums text-[#1F1A17] group-hover:text-[#6B1D2F]">
-            {profile.profileCode}
-          </h3>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <h3 className="font-mono text-lg font-semibold tracking-tight tabular-nums text-[#1F1A17] group-hover:text-[#6B1D2F]">
+              {profile.profileCode}
+            </h3>
+            <GenderRoleBadge gender={profile.gender} size="sm" />
+          </div>
 
           {profile.isVerified && (
             <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-medium text-[#15803D]">

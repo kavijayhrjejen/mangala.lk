@@ -32,6 +32,8 @@ import { useProfiles } from '../hooks/useProfiles';
 import { useDocumentMeta } from '../hooks/useDocumentMeta';
 import { HERO_COUPLE_IMAGE } from '../data/constants';
 import { MatrimonialProfile, ReportReason } from '../types';
+import { GenderRoleBadge } from '../components/GenderRoleBadge';
+import { ProtectedPhotoAvatar } from '../components/ProtectedPhotoAvatar';
 
 export const ProfileDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -53,6 +55,7 @@ export const ProfileDetailPage: React.FC = () => {
   const [fetchingDirect, setFetchingDirect] = useState(false);
 
   const [selectedPhotoIdx, setSelectedPhotoIdx] = useState(0);
+  const [imgFailed, setImgFailed] = useState(false);
   const [actionMsg, setActionMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [busyUnlock, setBusyUnlock] = useState(false);
   const [busyInterest, setBusyInterest] = useState(false);
@@ -310,33 +313,21 @@ export const ProfileDetailPage: React.FC = () => {
         {/* Left: Portrait Gallery */}
         <div className="lg:col-span-5">
           <div className="relative aspect-[3/4] overflow-hidden border border-[#E6DFD3] bg-[#F2ECE2]">
-            {activePhoto ? (
+            {!shouldBlurPhotos && activePhoto && !imgFailed ? (
               <img
                 src={activePhoto}
                 alt={`Proposal ${profile.profileCode}`}
                 referrerPolicy="no-referrer"
-                className={`h-full w-full object-cover object-top ${
-                  shouldBlurPhotos ? 'scale-110 blur-xl brightness-95' : ''
-                }`}
+                onError={() => setImgFailed(true)}
+                className="h-full w-full object-cover object-top"
               />
             ) : (
-              <div className="flex h-full w-full flex-col items-center justify-center text-[#6B1D2F]/60">
-                <span className="font-mono text-3xl font-semibold">
-                  {profile.profileCode}
-                </span>
-              </div>
-            )}
-
-            {shouldBlurPhotos && (
-              <div className="absolute inset-0 flex flex-col items-center justify-center bg-[#1F1A17]/40 px-6 text-center text-white">
-                <div className="flex h-12 w-12 items-center justify-center border border-white/40 bg-[#1F1A17]/70">
-                  <Lock className="h-5 w-5" />
-                </div>
-                <p className="mt-3 text-sm font-medium">{t.photoPrivateLabel}</p>
-                <p className="mt-1 max-w-[220px] text-xs text-white/85">
-                  {t.photoUnlockHint}
-                </p>
-              </div>
+              <ProtectedPhotoAvatar
+                gender={profile.gender}
+                mode={shouldBlurPhotos ? 'protected' : 'no_photo'}
+                hint={shouldBlurPhotos ? t.photoUnlockHint : undefined}
+                size="lg"
+              />
             )}
           </div>
 
@@ -346,21 +337,30 @@ export const ProfileDetailPage: React.FC = () => {
                 <button
                   key={photoUrl.slice(0, 24) + idx}
                   type="button"
-                  onClick={() => setSelectedPhotoIdx(idx)}
+                  onClick={() => {
+                    setImgFailed(false);
+                    setSelectedPhotoIdx(idx);
+                  }}
                   className={`aspect-square overflow-hidden border transition-colors ${
                     selectedPhotoIdx === idx
                       ? 'border-[#6B1D2F]'
                       : 'border-[#E6DFD3] opacity-75 hover:opacity-100'
                   }`}
                 >
-                  <img
-                    src={photoUrl}
-                    alt={`${profile.profileCode} ${idx + 1}`}
-                    referrerPolicy="no-referrer"
-                    className={`h-full w-full object-cover ${
-                      shouldBlurPhotos ? 'scale-110 blur-md' : ''
-                    }`}
-                  />
+                  {shouldBlurPhotos ? (
+                    <ProtectedPhotoAvatar
+                      gender={profile.gender}
+                      mode="protected"
+                      size="sm"
+                    />
+                  ) : (
+                    <img
+                      src={photoUrl}
+                      alt={`${profile.profileCode} ${idx + 1}`}
+                      referrerPolicy="no-referrer"
+                      className="h-full w-full object-cover"
+                    />
+                  )}
                 </button>
               ))}
             </div>
@@ -387,10 +387,13 @@ export const ProfileDetailPage: React.FC = () => {
                   <span className="text-[#8A7F76]">{lastActiveText}</span>
                 </div>
 
-                {/* Primary Public Identifier: Strictly Profile ID (MLK-XXXX) */}
-                <h1 className="font-mono mt-2 text-3xl font-semibold tracking-tight tabular-nums text-[#1F1A17]">
-                  {profile.profileCode}
-                </h1>
+                {/* Primary Public Identifier: Strictly Profile ID (MLK-XXXX) + Bride/Groom Role Badge */}
+                <div className="mt-2 flex flex-wrap items-center gap-3">
+                  <h1 className="font-mono text-3xl font-semibold tracking-tight tabular-nums text-[#1F1A17]">
+                    {profile.profileCode}
+                  </h1>
+                  <GenderRoleBadge gender={profile.gender} size="md" />
+                </div>
               </div>
 
               {isOwnProfile && (

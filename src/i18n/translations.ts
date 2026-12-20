@@ -67,7 +67,15 @@ export interface TranslationDictionary {
   activeDaysAgo: string;
   activeWeekAgo: string;
   photoPrivateLabel: string;
+  photoProtectedLabel: string;
+  noPhotoLabel: string;
   photoUnlockHint: string;
+  roleBride: string;
+  roleGroom: string;
+  roleBrideOption: string;
+  roleGroomOption: string;
+  fieldGenderPrompt: string;
+  selectGenderError: string;
   viewProfile: string;
   backToDirectory: string;
   profileCodeLabel: string;
@@ -297,7 +305,15 @@ export const TRANSLATIONS: Record<Language, TranslationDictionary> = {
     activeDaysAgo: 'Active {n} days ago',
     activeWeekAgo: 'Active recently',
     photoPrivateLabel: 'Private Photograph',
+    photoProtectedLabel: 'Photo Protected',
+    noPhotoLabel: 'No Photo Uploaded',
     photoUnlockHint: 'Visible to subscribed members after unlock',
+    roleBride: 'Bride',
+    roleGroom: 'Groom',
+    roleBrideOption: 'Bride (Female)',
+    roleGroomOption: 'Groom (Male)',
+    fieldGenderPrompt: 'Registering As (Bride / Groom)',
+    selectGenderError: 'Please select Bride (Female) or Groom (Male) to continue.',
     viewProfile: 'View Profile',
     backToDirectory: 'Back to Proposals',
     profileCodeLabel: 'Profile ID',
@@ -526,7 +542,15 @@ export const TRANSLATIONS: Record<Language, TranslationDictionary> = {
     activeDaysAgo: 'දින {n}කට පෙර සක්‍රියයි',
     activeWeekAgo: 'මෑතකදී සක්‍රියයි',
     photoPrivateLabel: 'රහස්‍ය ඡායාරූපය',
+    photoProtectedLabel: 'ඡායාරූපය සුරක්ෂිතයි',
+    noPhotoLabel: 'ඡායාරූපයක් නැත',
     photoUnlockHint: 'පැකේජ හිමි සාමාජිකයින්ට විවෘත කළ පසු පෙනේ',
+    roleBride: 'මනාලිය',
+    roleGroom: 'මනාලයා',
+    roleBrideOption: 'මනාලිය (ගැහැණු)',
+    roleGroomOption: 'මනාලයා (පිරිමි)',
+    fieldGenderPrompt: 'මනාලිය / මනාලයා තෝරන්න',
+    selectGenderError: 'කරුණාකර මනාලිය (ගැහැණු) හෝ මනාලයා (පිරිමි) ලෙස තෝරන්න.',
     viewProfile: 'විස්තර බලන්න',
     backToDirectory: 'යෝජනා වෙත ආපසු',
     profileCodeLabel: 'යෝජනා අංකය',
@@ -750,7 +774,15 @@ export const TRANSLATIONS: Record<Language, TranslationDictionary> = {
     activeDaysAgo: '{n} நாட்களுக்கு முன் செயலில்',
     activeWeekAgo: 'சமீபத்தில் செயலில்',
     photoPrivateLabel: 'தனிப்பட்ட புகைப்படம்',
+    photoProtectedLabel: 'புகைப்படம் பாதுகாக்கப்பட்டது',
+    noPhotoLabel: 'புகைப்படம் இல்லை',
     photoUnlockHint: 'கட்டண உறுப்பினர்கள் திறந்த பிறகு தெளிவாகத் தெரியும்',
+    roleBride: 'மணமகள்',
+    roleGroom: 'மணமகன்',
+    roleBrideOption: 'மணமகள் (பெண்)',
+    roleGroomOption: 'மணமகன் (ஆண்)',
+    fieldGenderPrompt: 'மணமகள் / மணமகன் தேர்வு',
+    selectGenderError: 'தொடர மணமகள் (பெண்) அல்லது மணமகன் (ஆண்) என்பதைத் தேர்ந்தெடுக்கவும்.',
     viewProfile: 'விவரம் பார்க்க',
     backToDirectory: 'வரன்களுக்குத் திரும்பு',
     profileCodeLabel: 'சுயவிவர எண்',

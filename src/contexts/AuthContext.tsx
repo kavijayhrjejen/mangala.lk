@@ -33,7 +33,7 @@ import {
   phoneToAuthEmail,
   pinToAuthPassword,
 } from '../lib/firebase';
-import { MatrimonialProfile, UserRecord, UserRole } from '../types';
+import { Gender, MatrimonialProfile, UserRecord, UserRole } from '../types';
 
 interface AuthContextValue {
   firebaseUser: User | null;
@@ -46,7 +46,12 @@ interface AuthContextValue {
   hasActivePaidPlan: boolean;
   signInWithGoogle: () => Promise<void>;
   signInWithPhonePin: (phone: string, pin: string) => Promise<void>;
-  registerWithPhonePin: (name: string, phone: string, pin: string) => Promise<void>;
+  registerWithPhonePin: (
+    name: string,
+    phone: string,
+    pin: string,
+    gender?: Gender
+  ) => Promise<void>;
   signOut: () => Promise<void>;
   unlockProfileContact: (profileId: string) => Promise<{ ok: boolean; reason?: string }>;
   sendInterest: (targetProfile: MatrimonialProfile) => Promise<{ ok: boolean; reason?: string }>;
@@ -57,7 +62,7 @@ const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
 async function ensureUserDocument(
   fbUser: User,
-  overrides?: { displayName?: string; phone?: string }
+  overrides?: { displayName?: string; phone?: string; gender?: Gender }
 ): Promise<UserRecord> {
   const userRef = doc(db, 'users', fbUser.uid);
   const emailLower = (fbUser.email || '').toLowerCase();
@@ -140,6 +145,7 @@ async function ensureUserDocument(
     email: emailLower,
     phone: inferredPhone,
     displayName: overrides?.displayName || fbUser.displayName || inferredPhone || 'Member',
+    ...(overrides?.gender ? { gender: overrides.gender } : {}),
     role: assignedRole,
     suspended: false,
     hasProfile: false,
@@ -293,7 +299,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     await ensureUserDocument(cred.user, { phone: canonical });
   };
 
-  const registerWithPhonePin = async (name: string, phone: string, pin: string) => {
+  const registerWithPhonePin = async (
+    name: string,
+    phone: string,
+    pin: string,
+    gender?: Gender
+  ) => {
     const cleanName = name.trim();
     if (cleanName.length < 2) {
       throw new Error('Please enter your full name.');
@@ -309,7 +320,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const password = pinToAuthPassword(pin);
     const cred = await createUserWithEmailAndPassword(auth, email, password);
     await updateProfile(cred.user, { displayName: cleanName });
-    await ensureUserDocument(cred.user, { displayName: cleanName, phone: canonical });
+    await ensureUserDocument(cred.user, {
+      displayName: cleanName,
+      phone: canonical,
+      gender,
+    });
   };
 
   const signOut = async () => {

@@ -52,6 +52,7 @@ export interface UserRecord {
   email: string;
   phone: string;
   displayName: string; // Stored strictly for internal staff (/manage) reference
+  gender?: Gender;
   role: UserRole;
   suspended: boolean;
   hasProfile: boolean;

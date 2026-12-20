@@ -5,6 +5,7 @@ import { useLanguage } from '../contexts/LanguageContext';
 import { useSiteConfig } from '../contexts/SiteConfigContext';
 import { useAuth } from '../contexts/AuthContext';
 import { buildWhatsAppUrl } from '../lib/firebase';
+import { Gender } from '../types';
 
 export const AuthPage: React.FC = () => {
   const { t } = useLanguage();
@@ -16,6 +17,7 @@ export const AuthPage: React.FC = () => {
 
   const [mode, setMode] = useState<'signin' | 'register'>('signin');
   const [name, setName] = useState('');
+  const [gender, setGender] = useState<Gender | ''>('');
   const [phone, setPhone] = useState('');
   const [pin, setPin] = useState('');
   const [showPin, setShowPin] = useState(false);
@@ -47,7 +49,12 @@ export const AuthPage: React.FC = () => {
       if (mode === 'signin') {
         await signInWithPhonePin(phone, pin);
       } else {
-        await registerWithPhonePin(name, phone, pin);
+        if (!gender) {
+          setError(t.selectGenderError);
+          setLoading(false);
+          return;
+        }
+        await registerWithPhonePin(name, phone, pin, gender);
       }
       navigate(nextPath);
     } catch (err) {
@@ -155,19 +162,51 @@ export const AuthPage: React.FC = () => {
         {/* Phone + 4-6 Digit PIN Form */}
         <form onSubmit={handlePhoneSubmit} className="mt-5 space-y-4">
           {mode === 'register' && (
-            <div>
-              <label className="block text-xs font-medium text-[#1F1A17]">
-                {t.nameLabel}
-              </label>
-              <input
-                type="text"
-                required
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder={t.namePlaceholder}
-                className="mt-1.5 h-11 w-full border border-[#E6DFD3] bg-[#FAF7F2]/40 px-3 text-sm text-[#1F1A17] focus:border-[#6B1D2F] focus:bg-white focus:outline-none"
-              />
-            </div>
+            <>
+              <div>
+                <label className="block text-xs font-medium text-[#1F1A17]">
+                  {t.fieldGenderPrompt} *
+                </label>
+                <div className="mt-1.5 grid grid-cols-2 gap-2 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => setGender('female')}
+                    className={`min-h-[44px] border px-3 py-2 font-medium transition-colors ${
+                      gender === 'female'
+                        ? 'border-[#6B1D2F] bg-[#6B1D2F] text-white'
+                        : 'border-[#E6DFD3] bg-[#FAF7F2]/60 text-[#1F1A17] hover:border-[#6B1D2F]'
+                    }`}
+                  >
+                    {t.roleBrideOption}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setGender('male')}
+                    className={`min-h-[44px] border px-3 py-2 font-medium transition-colors ${
+                      gender === 'male'
+                        ? 'border-[#2B3A4A] bg-[#2B3A4A] text-white'
+                        : 'border-[#E6DFD3] bg-[#FAF7F2]/60 text-[#1F1A17] hover:border-[#2B3A4A]'
+                    }`}
+                  >
+                    {t.roleGroomOption}
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-[#1F1A17]">
+                  {t.nameLabel}
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder={t.namePlaceholder}
+                  className="mt-1.5 h-11 w-full border border-[#E6DFD3] bg-[#FAF7F2]/40 px-3 text-sm text-[#1F1A17] focus:border-[#6B1D2F] focus:bg-white focus:outline-none"
+                />
+              </div>
+            </>
           )}
 
           <div>
