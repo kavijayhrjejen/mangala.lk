@@ -6,7 +6,7 @@ import { useSiteConfig } from '../../contexts/SiteConfigContext';
 import { SubscriptionPackage } from '../../types';
 
 export const PackageManagerTab: React.FC = () => {
-  const { packages, refreshSiteConfig } = useSiteConfig();
+  const { packages, siteSettings, refreshSiteConfig } = useSiteConfig();
   const [items, setItems] = useState<SubscriptionPackage[]>(packages);
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
@@ -29,8 +29,9 @@ export const PackageManagerTab: React.FC = () => {
         priceLkr: 8500,
         durationDays: 180,
         contactUnlockLimit: 100,
+        requestLimit: 300,
         interestLimit: 300,
-        features: ['Unlock up to 100 direct contacts', 'Priority WhatsApp activation'],
+        features: ['Full access to locked photos & voice bios', 'Priority WhatsApp activation'],
         active: true,
         highlighted: false,
       },
@@ -45,12 +46,25 @@ export const PackageManagerTab: React.FC = () => {
     setSaving(true);
     setFeedback(null);
     try {
+      const normalizedItems = items.map((pkg) => {
+        const safeReq = Math.max(0, Number(pkg.requestLimit ?? pkg.interestLimit) || 0);
+        const safeUnlock = Math.max(0, Number(pkg.contactUnlockLimit) || 0);
+        return {
+          ...pkg,
+          contactUnlockLimit: safeUnlock,
+          requestLimit: safeReq,
+          interestLimit: safeReq,
+        };
+      });
       await setDoc(doc(db, 'settings', 'packages'), {
-        items,
+        items: normalizedItems,
         updatedAt: new Date().toISOString(),
       });
       await refreshSiteConfig();
-      setFeedback({ type: 'ok', text: 'Subscription packages updated in Firestore.' });
+      setFeedback({
+        type: 'ok',
+        text: 'Subscription packages & dynamic limits updated live across pricing, checkout, and member dashboards.',
+      });
     } catch (err) {
       setFeedback({
         type: 'err',
@@ -178,14 +192,19 @@ export const PackageManagerTab: React.FC = () => {
 
               <div>
                 <label className="block text-[11px] font-medium text-[#8A7F76]">
-                  Contact Unlock Limit
+                  Max Contact Unlocks{' '}
+                  {siteSettings.connectionMode === 'direct_unlock' && (
+                    <span className="font-semibold text-[#6B1D2F]">(Active Mode)</span>
+                  )}
                 </label>
                 <input
                   type="number"
                   min={0}
                   value={pkg.contactUnlockLimit}
                   onChange={(e) =>
-                    updateItem(idx, { contactUnlockLimit: Number(e.target.value) || 0 })
+                    updateItem(idx, {
+                      contactUnlockLimit: Math.max(0, Number(e.target.value) || 0),
+                    })
                   }
                   className="mt-1 h-10 w-full border border-[#E6DFD3] px-3 font-mono text-sm tabular-nums text-[#1F1A17] focus:border-[#6B1D2F] focus:outline-none"
                 />
@@ -193,15 +212,19 @@ export const PackageManagerTab: React.FC = () => {
 
               <div>
                 <label className="block text-[11px] font-medium text-[#8A7F76]">
-                  Interest Limit
+                  Max Connection Requests{' '}
+                  {siteSettings.connectionMode === 'mutual_request' && (
+                    <span className="font-semibold text-[#6B1D2F]">(Active Mode)</span>
+                  )}
                 </label>
                 <input
                   type="number"
                   min={0}
-                  value={pkg.interestLimit}
-                  onChange={(e) =>
-                    updateItem(idx, { interestLimit: Number(e.target.value) || 0 })
-                  }
+                  value={pkg.requestLimit ?? pkg.interestLimit}
+                  onChange={(e) => {
+                    const val = Math.max(0, Number(e.target.value) || 0);
+                    updateItem(idx, { requestLimit: val, interestLimit: val });
+                  }}
                   className="mt-1 h-10 w-full border border-[#E6DFD3] px-3 font-mono text-sm tabular-nums text-[#1F1A17] focus:border-[#6B1D2F] focus:outline-none"
                 />
               </div>

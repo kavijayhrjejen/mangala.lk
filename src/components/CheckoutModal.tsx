@@ -8,6 +8,7 @@ interface CheckoutModalProps {
   open: boolean;
   onClose: () => void;
   itemTitle: string;
+  limitSummary?: string;
   amountLkr: number;
   profileCode: string;
   whatsappMessage: string;
@@ -17,6 +18,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   open,
   onClose,
   itemTitle,
+  limitSummary,
   amountLkr,
   profileCode,
   whatsappMessage,
@@ -75,9 +77,14 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
         </div>
 
         {/* Selected Order Summary */}
-        <div className="mt-4 flex items-baseline justify-between border border-[#E6DFD3] bg-[#FAF7F2] px-4 py-3">
-          <span className="text-sm font-medium text-[#1F1A17]">{itemTitle}</span>
-          <span className="font-mono text-base font-semibold tabular-nums text-[#6B1D2F]">
+        <div className="mt-4 flex items-baseline justify-between gap-3 border border-[#E6DFD3] bg-[#FAF7F2] px-4 py-3">
+          <div>
+            <span className="block text-sm font-medium text-[#1F1A17]">{itemTitle}</span>
+            {limitSummary && (
+              <span className="mt-0.5 block text-xs text-[#5E554E]">{limitSummary}</span>
+            )}
+          </div>
+          <span className="shrink-0 font-mono text-base font-semibold tabular-nums text-[#6B1D2F]">
             LKR {amountLkr.toLocaleString()}
           </span>
         </div>

@@ -1,15 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
-import {
-  addDoc,
-  collection,
-  doc,
-  getDoc,
-  getDocs,
-  limit,
-  query,
-  where,
-} from 'firebase/firestore';
+import { addDoc, collection, doc, getDoc } from 'firebase/firestore';
 import {
   ArrowLeft,
   Lock,
@@ -25,11 +16,16 @@ import {
   Flag,
   Volume2,
   X,
+  UserPlus,
+  Clock,
+  CheckCircle2,
+  XCircle,
 } from 'lucide-react';
 import {
   buildWhatsAppShareUrl,
   buildWhatsAppUrl,
   db,
+  fetchProtectedContactPhone,
   formatLastActive,
   isProfileFeatured,
   isProfilePhotoBlurred,
@@ -61,8 +57,14 @@ export const ProfileDetailPage: React.FC = () => {
     myProfile,
     isStaff,
     hasActivePaidPlan,
+    effectiveContactLimit,
+    effectiveRequestLimit,
+    remainingContactUnlocks,
+    remainingRequests,
+    getConnectionWith,
     unlockProfileContact,
     sendInterest,
+    respondToRequest,
     toggleSavedProfile,
   } = useAuth();
 
@@ -79,12 +81,14 @@ export const ProfileDetailPage: React.FC = () => {
 
   const [profile, setProfile] = useState<MatrimonialProfile | null>(resolveInstantProfile);
   const [loadingProfile, setLoadingProfile] = useState<boolean>(() => !resolveInstantProfile());
+  const [resolvedPhone, setResolvedPhone] = useState<string>('');
+  const [loadingPhone, setLoadingPhone] = useState(false);
 
   const [selectedPhotoIdx, setSelectedPhotoIdx] = useState(0);
   const [actionMsg, setActionMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [busyUnlock, setBusyUnlock] = useState(false);
   const [busyInterest, setBusyInterest] = useState(false);
-  const [interestSentLocal, setInterestSentLocal] = useState(false);
+  const [busyRespond, setBusyRespond] = useState<'accepted' | 'declined' | null>(null);
 
   // Report Profile Modal state
   const [reportOpen, setReportOpen] = useState(false);
@@ -93,7 +97,9 @@ export const ProfileDetailPage: React.FC = () => {
   const [submittingReport, setSubmittingReport] = useState(false);
   const [reportDone, setReportDone] = useState(false);
 
-  // Parallel background refresh (Profile doc + Interest check via Promise.all — zero sequential waterfalls)
+  const isMutualMode = siteSettings.connectionMode === 'mutual_request';
+
+  // Background refresh for profile doc
   useEffect(() => {
     if (!id) return;
     let active = true;
@@ -107,23 +113,11 @@ export const ProfileDetailPage: React.FC = () => {
       setLoadingProfile(true);
     }
     setSelectedPhotoIdx(0);
+    setActionMsg(null);
 
-    const profilePromise = getDoc(doc(db, 'profiles', id)).catch(() => null);
-    const interestPromise = firebaseUser
-      ? getDocs(
-          query(
-            collection(db, 'interests'),
-            where('fromUid', '==', firebaseUser.uid),
-            where('toProfileId', '==', id),
-            limit(1)
-          )
-        ).catch(() => null)
-      : Promise.resolve(null);
-
-    Promise.all([profilePromise, interestPromise])
-      .then(([profileSnap, interestSnap]) => {
+    getDoc(doc(db, 'profiles', id))
+      .then((profileSnap) => {
         if (!active) return;
-
         if (profileSnap && profileSnap.exists()) {
           const freshProfile: MatrimonialProfile = {
             id: profileSnap.id,
@@ -132,13 +126,8 @@ export const ProfileDetailPage: React.FC = () => {
           cacheProfile(freshProfile);
           setProfile(freshProfile);
         }
-
-        if (interestSnap && !interestSnap.empty) {
-          setInterestSentLocal(true);
-        } else {
-          setInterestSentLocal(false);
-        }
       })
+      .catch(() => {})
       .finally(() => {
         if (active) setLoadingProfile(false);
       });
@@ -146,7 +135,48 @@ export const ProfileDetailPage: React.FC = () => {
     return () => {
       active = false;
     };
-  }, [id, firebaseUser?.uid]);
+  }, [id]);
+
+  const isOwnProfile = Boolean(firebaseUser && profile && profile.uid === firebaseUser.uid);
+  const connectionRel = profile
+    ? getConnectionWith(profile.uid)
+    : { request: null, direction: null, status: 'none' as const, isAccepted: false };
+
+  // Mode-aware unlock logic:
+  // - direct_unlock: unlocked if own profile, staff, or in userRecord.unlockedProfileIds
+  // - mutual_request: unlocked ONLY if own profile, staff, or connection request status === 'accepted'
+  const isUnlocked = Boolean(
+    profile &&
+      (isOwnProfile ||
+        isStaff ||
+        (isMutualMode
+          ? connectionRel.isAccepted
+          : Boolean(userRecord?.unlockedProfileIds?.includes(profile.id))))
+  );
+
+  // Load protected contact phone ONLY when user has permission to view it
+  useEffect(() => {
+    if (!profile || !isUnlocked) {
+      setResolvedPhone('');
+      return;
+    }
+    let active = true;
+    setLoadingPhone(true);
+    const fallback = isOwnProfile
+      ? profile.contactPhone || userRecord?.phone || ''
+      : profile.contactPhone || '';
+    fetchProtectedContactPhone(profile.id, fallback)
+      .then((phone) => {
+        if (active) setResolvedPhone(phone);
+      })
+      .finally(() => {
+        if (active) setLoadingPhone(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [profile?.id, profile?.contactPhone, isUnlocked, isOwnProfile, userRecord?.phone]);
 
   // Dynamic OpenGraph & Twitter Cards (STRICTLY anonymous Profile ID — never real name or blurred private photo)
   useDocumentMeta({
@@ -183,10 +213,6 @@ export const ProfileDetailPage: React.FC = () => {
     );
   }
 
-  const isOwnProfile = Boolean(firebaseUser && profile.uid === firebaseUser.uid);
-  const isUnlocked = Boolean(
-    isOwnProfile || isStaff || userRecord?.unlockedProfileIds?.includes(profile.id)
-  );
   // User-Controlled Blur ONLY: photo renders clearly unless the profile owner enabled Blur / Hide My Photo
   const shouldBlurPhotos = isProfilePhotoBlurred(profile) && !isUnlocked;
   // Access Gating: logged-out or incomplete-profile users see only preview fields (User ID, Age, District, basic Profession, Photo)
@@ -206,10 +232,9 @@ export const ProfileDetailPage: React.FC = () => {
     weekAgo: t.activeWeekAgo,
   });
 
-  const remainingUnlocks = Math.max(
-    0,
-    (userRecord?.contactUnlockLimit || 0) - (userRecord?.contactUnlocksUsed || 0)
-  );
+  const interestSentAlready =
+    connectionRel.direction === 'sent' &&
+    (connectionRel.status === 'pending' || connectionRel.status === 'accepted');
 
   // Anonymous WhatsApp Share Message (NO real name, NO phone number)
   const shareUrl = buildWhatsAppShareUrl(
@@ -247,7 +272,7 @@ export const ProfileDetailPage: React.FC = () => {
     }
   };
 
-  const handleSendInterest = async () => {
+  const handleSendRequest = async () => {
     setActionMsg(null);
     if (!firebaseUser) {
       navigate(`/auth?next=/proposals/${profile.id}`);
@@ -257,18 +282,47 @@ export const ProfileDetailPage: React.FC = () => {
     try {
       const res = await sendInterest(profile);
       if (res.ok) {
-        setInterestSentLocal(true);
-        setActionMsg({ type: 'ok', text: t.interestSentLabel });
+        setActionMsg({
+          type: 'ok',
+          text: isMutualMode ? t.connectionRequestSentLabel : t.interestSentLabel,
+        });
       } else {
-        setActionMsg({ type: 'err', text: res.reason || t.interestLimitReached });
+        setActionMsg({
+          type: 'err',
+          text: res.reason || (isMutualMode ? t.requestLimitReached : t.interestLimitReached),
+        });
       }
     } catch (err) {
       setActionMsg({
         type: 'err',
-        text: err instanceof Error ? err.message : 'Could not send interest.',
+        text: err instanceof Error ? err.message : 'Could not send request.',
       });
     } finally {
       setBusyInterest(false);
+    }
+  };
+
+  const handleRespondIncoming = async (decision: 'accepted' | 'declined') => {
+    if (!connectionRel.request) return;
+    setActionMsg(null);
+    setBusyRespond(decision);
+    try {
+      const res = await respondToRequest(connectionRel.request.id, decision);
+      if (res.ok) {
+        setActionMsg({
+          type: 'ok',
+          text: decision === 'accepted' ? t.mutualConnectedLabel : t.requestDeclinedLabel,
+        });
+      } else {
+        setActionMsg({ type: 'err', text: res.reason || 'Could not update request.' });
+      }
+    } catch (err) {
+      setActionMsg({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Could not update request right now.',
+      });
+    } finally {
+      setBusyRespond(null);
     }
   };
 
@@ -316,8 +370,8 @@ export const ProfileDetailPage: React.FC = () => {
   };
 
   const whatsappContactLink = buildWhatsAppUrl(
-    profile.contactPhone,
-    `Hello, I unlocked your matrimonial proposal (${profile.profileCode}) on ${siteSettings.siteName} and would like to connect.`
+    resolvedPhone,
+    `Hello, we connected on ${siteSettings.siteName} regarding proposal ${profile.profileCode} and would like to speak further.`
   );
 
   return (
@@ -369,7 +423,13 @@ export const ProfileDetailPage: React.FC = () => {
               isProtected={shouldBlurPhotos}
               priority={true}
               aspectClass="aspect-[3/4]"
-              hint={shouldBlurPhotos ? t.photoUnlockHint : undefined}
+              hint={
+                shouldBlurPhotos
+                  ? isMutualMode
+                    ? t.photoMutualUnlockHint
+                    : t.photoUnlockHint
+                  : undefined
+              }
               size="lg"
             />
           </div>
@@ -531,7 +591,9 @@ export const ProfileDetailPage: React.FC = () => {
                       <span>{t.voiceBioLabel}</span>
                     </div>
                     {shouldBlurPhotos ? (
-                      <p className="mt-2 text-xs text-[#5E554E]">{t.voiceBioLockedHint}</p>
+                      <p className="mt-2 text-xs text-[#5E554E]">
+                        {isMutualMode ? t.photoMutualUnlockHint : t.voiceBioLockedHint}
+                      </p>
                     ) : (
                       <audio
                         controls
@@ -543,11 +605,16 @@ export const ProfileDetailPage: React.FC = () => {
                   </div>
                 )}
 
-                {/* Direct Contact & Interest Section */}
+                {/* Contact & Connection Section (Adapts Live to `siteSettings.connectionMode`) */}
                 <div className="mt-8 border-t border-[#E6DFD3] pt-6">
-                  <h2 className="font-editorial text-lg font-semibold text-[#1F1A17]">
-                    {t.contactSectionTitle}
-                  </h2>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h2 className="font-editorial text-lg font-semibold text-[#1F1A17]">
+                      {t.contactSectionTitle}
+                    </h2>
+                    <span className="text-[11px] font-medium text-[#8A7F76]">
+                      {isMutualMode ? t.connectionModeMutualBadge : t.connectionModeDirectBadge}
+                    </span>
+                  </div>
 
                   {actionMsg && (
                     <div
@@ -562,38 +629,157 @@ export const ProfileDetailPage: React.FC = () => {
                   )}
 
                   {isUnlocked ? (
-                    <div className="mt-4 border border-[#E6DFD3] bg-[#FAF7F2] p-5">
-                      <p className="text-xs text-[#8A7F76]">{t.contactUnlockedLabel}</p>
-                      <p className="mt-1 font-mono text-xl font-semibold tabular-nums text-[#1F1A17]">
-                        {profile.contactPhone}
+                    <div className="mt-4 border border-[#B89352]/60 bg-[#FAF7F2] p-5">
+                      <p className="flex items-center gap-1.5 text-xs font-medium text-[#15803D]">
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                        <span>
+                          {isMutualMode && !isOwnProfile
+                            ? t.mutualConnectedLabel
+                            : t.contactUnlockedLabel}
+                        </span>
                       </p>
-                      <div className="mt-4 flex flex-wrap gap-3">
-                        <a
-                          href={`tel:${profile.contactPhone.replace(/\s+/g, '')}`}
-                          className="inline-flex min-h-[42px] items-center gap-2 bg-[#6B1D2F] px-4 py-2 text-xs font-medium text-white hover:bg-[#541524]"
-                        >
-                          <Phone className="h-3.5 w-3.5" />
-                          <span>{t.callNow}</span>
-                        </a>
-                        <a
-                          href={whatsappContactLink}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex min-h-[42px] items-center gap-2 border border-[#1F1A17]/25 bg-white px-4 py-2 text-xs font-medium text-[#1F1A17] hover:border-[#6B1D2F] hover:text-[#6B1D2F]"
-                        >
-                          <MessageCircle className="h-3.5 w-3.5 text-[#6B1D2F]" />
-                          <span>{t.chatOnWhatsApp}</span>
-                        </a>
-                      </div>
+                      {loadingPhone ? (
+                        <div className="mt-2 h-7 w-40 animate-pulse bg-[#E6DFD3]" />
+                      ) : resolvedPhone ? (
+                        <>
+                          <p className="mt-1.5 font-mono text-xl font-semibold tabular-nums text-[#1F1A17]">
+                            {resolvedPhone}
+                          </p>
+                          <div className="mt-4 flex flex-wrap gap-3">
+                            <a
+                              href={`tel:${resolvedPhone.replace(/\s+/g, '')}`}
+                              className="inline-flex min-h-[42px] items-center gap-2 bg-[#6B1D2F] px-4 py-2 text-xs font-medium text-white hover:bg-[#541524]"
+                            >
+                              <Phone className="h-3.5 w-3.5" />
+                              <span>{t.callNow}</span>
+                            </a>
+                            <a
+                              href={whatsappContactLink}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex min-h-[42px] items-center gap-2 border border-[#1F1A17]/25 bg-white px-4 py-2 text-xs font-medium text-[#1F1A17] hover:border-[#6B1D2F] hover:text-[#6B1D2F]"
+                            >
+                              <MessageCircle className="h-3.5 w-3.5 text-[#6B1D2F]" />
+                              <span>{t.chatOnWhatsApp}</span>
+                            </a>
+                          </div>
+                        </>
+                      ) : (
+                        <p className="mt-2 text-xs text-[#5E554E]">
+                          Contact number not provided by this member.
+                        </p>
+                      )}
+                    </div>
+                  ) : isMutualMode ? (
+                    /* MUTUAL REQUEST & ACCEPT MODE */
+                    <div className="mt-4 border border-[#E6DFD3] bg-[#FAF7F2] p-5">
+                      {connectionRel.direction === 'received' &&
+                      connectionRel.status === 'pending' ? (
+                        <div>
+                          <p className="text-sm font-semibold text-[#1F1A17]">
+                            {t.mutualRequestReceivedTitle}
+                          </p>
+                          <p className="mt-1 text-xs leading-relaxed text-[#5E554E]">
+                            {t.mutualRequestReceivedDesc}
+                          </p>
+                          <div className="mt-4 flex flex-wrap items-center gap-3">
+                            <button
+                              type="button"
+                              disabled={busyRespond !== null}
+                              onClick={() => handleRespondIncoming('accepted')}
+                              className="inline-flex min-h-[44px] items-center gap-2 bg-[#6B1D2F] px-5 py-2.5 text-xs font-medium text-white transition-colors hover:bg-[#541524] disabled:opacity-60"
+                            >
+                              <Check className="h-4 w-4" />
+                              <span>{t.acceptRequestBtn}</span>
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busyRespond !== null}
+                              onClick={() => handleRespondIncoming('declined')}
+                              className="inline-flex min-h-[44px] items-center gap-2 border border-[#1F1A17]/25 bg-white px-5 py-2.5 text-xs font-medium text-[#5E554E] transition-colors hover:border-[#6B1D2F] hover:text-[#6B1D2F] disabled:opacity-60"
+                            >
+                              <XCircle className="h-4 w-4" />
+                              <span>{t.declineRequestBtn}</span>
+                            </button>
+                          </div>
+                        </div>
+                      ) : connectionRel.direction === 'sent' &&
+                        connectionRel.status === 'pending' ? (
+                        <div>
+                          <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#B89352]">
+                            <Clock className="h-4 w-4" />
+                            <span>
+                              {t.connectionRequestSentLabel} · {t.statusPending}
+                            </span>
+                          </p>
+                          <p className="mt-2 text-sm leading-relaxed text-[#5E554E]">
+                            {t.mutualRequestPendingNote}
+                          </p>
+                        </div>
+                      ) : connectionRel.status === 'declined' ? (
+                        <div>
+                          <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#8A7F76]">
+                            <XCircle className="h-4 w-4" />
+                            <span>{t.requestDeclinedLabel}</span>
+                          </p>
+                        </div>
+                      ) : (
+                        <div>
+                          <p className="text-sm leading-relaxed text-[#5E554E]">
+                            {t.mutualContactLockedMessage}
+                          </p>
+                          {userRecord && (
+                            <p className="mt-2 text-xs font-medium tabular-nums text-[#8A7F76]">
+                              {t.requestsRemainingMsg
+                                .replace('{x}', String(remainingRequests))
+                                .replace('{y}', String(effectiveRequestLimit))}
+                            </p>
+                          )}
+
+                          <div className="mt-4 flex flex-wrap items-center gap-3">
+                            {remainingRequests > 0 ? (
+                              <button
+                                type="button"
+                                disabled={busyInterest}
+                                onClick={handleSendRequest}
+                                className="inline-flex min-h-[44px] items-center gap-2 bg-[#6B1D2F] px-5 py-2.5 text-xs font-medium text-white transition-colors hover:bg-[#541524] disabled:opacity-60"
+                              >
+                                <UserPlus className="h-4 w-4" />
+                                <span>
+                                  {t.sendConnectionRequestBtn} (
+                                  {t.requestsLeftShort.replace('{n}', String(remainingRequests))})
+                                </span>
+                              </button>
+                            ) : (
+                              <Link
+                                to="/packages"
+                                className="inline-flex min-h-[44px] items-center gap-2 bg-[#6B1D2F] px-5 py-2.5 text-xs font-medium text-white transition-colors hover:bg-[#541524]"
+                              >
+                                <Lock className="h-4 w-4" />
+                                <span>{t.upgradeForMoreRequests}</span>
+                              </Link>
+                            )}
+                          </div>
+                        </div>
+                      )}
                     </div>
                   ) : (
+                    /* DIRECT CONTACT UNLOCK MODE */
                     <div className="mt-4 border border-[#E6DFD3] bg-[#FAF7F2] p-5">
                       <p className="text-sm leading-relaxed text-[#5E554E]">
                         {t.contactLockedMessage}
                       </p>
+                      {userRecord && (
+                        <p className="mt-2 text-xs font-medium tabular-nums text-[#8A7F76]">
+                          {t.unlocksRemainingMsg
+                            .replace('{x}', String(remainingContactUnlocks))
+                            .replace('{y}', String(effectiveContactLimit))}
+                        </p>
+                      )}
 
                       <div className="mt-4 flex flex-wrap items-center gap-3">
-                        {hasActivePaidPlan && remainingUnlocks > 0 ? (
+                        {(hasActivePaidPlan || effectiveContactLimit > 0) &&
+                        remainingContactUnlocks > 0 ? (
                           <button
                             type="button"
                             disabled={busyUnlock}
@@ -602,7 +788,8 @@ export const ProfileDetailPage: React.FC = () => {
                           >
                             <Unlock className="h-4 w-4" />
                             <span>
-                              {t.unlockContactBtn} ({remainingUnlocks} left)
+                              {t.unlockContactBtn} (
+                              {t.requestsLeftShort.replace('{n}', String(remainingContactUnlocks))})
                             </span>
                           </button>
                         ) : (
@@ -618,11 +805,11 @@ export const ProfileDetailPage: React.FC = () => {
                         {!isOwnProfile && (
                           <button
                             type="button"
-                            disabled={busyInterest || interestSentLocal}
-                            onClick={handleSendInterest}
+                            disabled={busyInterest || interestSentAlready}
+                            onClick={handleSendRequest}
                             className="inline-flex min-h-[44px] items-center gap-2 border border-[#1F1A17]/25 bg-white px-5 py-2.5 text-xs font-medium text-[#1F1A17] transition-colors hover:border-[#6B1D2F] hover:text-[#6B1D2F] disabled:opacity-60"
                           >
-                            {interestSentLocal ? (
+                            {interestSentAlready ? (
                               <>
                                 <Check className="h-4 w-4 text-[#6B1D2F]" />
                                 <span>{t.interestSentLabel}</span>

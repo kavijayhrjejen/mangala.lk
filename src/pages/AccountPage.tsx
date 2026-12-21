@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { collection, doc, onSnapshot, query, updateDoc, where } from 'firebase/firestore';
+import { doc, updateDoc } from 'firebase/firestore';
 import {
   Edit3,
   LogOut,
@@ -10,8 +10,18 @@ import {
   Eye,
   Sparkles,
   MessageCircle,
+  Phone,
+  Check,
+  XCircle,
+  Clock,
+  CheckCircle2,
 } from 'lucide-react';
-import { db, isProfileFeatured } from '../lib/firebase';
+import {
+  buildWhatsAppUrl,
+  db,
+  fetchProtectedContactPhone,
+  isProfileFeatured,
+} from '../lib/firebase';
 import { invalidateDirectoryCache } from '../lib/profileCache';
 import { useLanguage } from '../contexts/LanguageContext';
 import { useSiteConfig } from '../contexts/SiteConfigContext';
@@ -22,64 +32,78 @@ import { CheckoutModal } from '../components/CheckoutModal';
 import { DashboardSkeleton, ProfileGridSkeleton } from '../components/Skeletons';
 import { InterestRecord } from '../types';
 
-type DashboardTab = 'overview' | 'recommended' | 'saved';
+type DashboardTab = 'overview' | 'requests' | 'recommended' | 'saved';
 
 export const AccountPage: React.FC = () => {
   const { t } = useLanguage();
   const { siteSettings, packages } = useSiteConfig();
-  const { firebaseUser, userRecord, myProfile, loadingAuth, hasActivePaidPlan, signOut } =
-    useAuth();
+  const {
+    firebaseUser,
+    userRecord,
+    myProfile,
+    loadingAuth,
+    hasActivePaidPlan,
+    effectiveContactLimit,
+    effectiveRequestLimit,
+    remainingContactUnlocks,
+    remainingRequests,
+    sentRequests,
+    receivedRequests,
+    pendingReceivedCount,
+    respondToRequest,
+    signOut,
+  } = useAuth();
   const { profiles, loading: loadingProfiles } = useProfiles();
   const navigate = useNavigate();
 
   const [activeTab, setActiveTab] = useState<DashboardTab>('overview');
-  const [sentInterests, setSentInterests] = useState<InterestRecord[]>([]);
-  const [receivedInterests, setReceivedInterests] = useState<InterestRecord[]>([]);
   const [togglingPause, setTogglingPause] = useState(false);
+  const [busyReqId, setBusyReqId] = useState<string | null>(null);
+  const [requestMsg, setRequestMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const [acceptedPhones, setAcceptedPhones] = useState<Record<string, string>>({});
 
   const [checkoutOrder, setCheckoutOrder] = useState<{
     title: string;
+    limitSummary?: string;
     amountLkr: number;
     whatsappMessage: string;
   } | null>(null);
 
+  const isMutualMode = siteSettings.connectionMode === 'mutual_request';
+
+  // Fetch protected phone numbers for mutually accepted requests so both members can Call / WhatsApp inline
   useEffect(() => {
-    if (!firebaseUser) return;
+    const acceptedPartnerIds = new Set<string>();
+    for (const r of receivedRequests) {
+      if (r.status === 'accepted') acceptedPartnerIds.add(r.fromUid);
+    }
+    for (const r of sentRequests) {
+      if (r.status === 'accepted') acceptedPartnerIds.add(r.toProfileId || r.toUid);
+    }
+    if (acceptedPartnerIds.size === 0) return;
 
-    const sentQ = query(
-      collection(db, 'interests'),
-      where('fromUid', '==', firebaseUser.uid)
-    );
-    const recvQ = query(
-      collection(db, 'interests'),
-      where('toUid', '==', firebaseUser.uid)
-    );
+    let active = true;
+    const profileMap = new Map(profiles.map((p) => [p.id, p]));
 
-    const unsubSent = onSnapshot(
-      sentQ,
-      (snap) => {
-        setSentInterests(
-          snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<InterestRecord, 'id'>) }))
-        );
-      },
-      () => {}
-    );
-
-    const unsubRecv = onSnapshot(
-      recvQ,
-      (snap) => {
-        setReceivedInterests(
-          snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<InterestRecord, 'id'>) }))
-        );
-      },
-      () => {}
-    );
+    Promise.all(
+      Array.from(acceptedPartnerIds).map(async (partnerId) => {
+        const fallback = profileMap.get(partnerId)?.contactPhone || '';
+        const phone = await fetchProtectedContactPhone(partnerId, fallback);
+        return [partnerId, phone] as const;
+      })
+    ).then((entries) => {
+      if (!active) return;
+      const nextMap: Record<string, string> = {};
+      for (const [partnerId, phone] of entries) {
+        if (phone) nextMap[partnerId] = phone;
+      }
+      setAcceptedPhones(nextMap);
+    });
 
     return () => {
-      unsubSent();
-      unsubRecv();
+      active = false;
     };
-  }, [firebaseUser]);
+  }, [receivedRequests, sentRequests, profiles]);
 
   // Saved / Shortlisted Profiles
   const savedProfiles = useMemo(() => {
@@ -151,14 +175,13 @@ export const AccountPage: React.FC = () => {
     );
   }
 
-  const remainingUnlocks = Math.max(
-    0,
-    (userRecord.contactUnlockLimit || 0) - (userRecord.contactUnlocksUsed || 0)
-  );
-  const remainingInterests = Math.max(
-    0,
-    (userRecord.interestLimit ?? 5) - (userRecord.interestsSentCount || 0)
-  );
+  const primaryQuotaBanner = isMutualMode
+    ? t.requestsRemainingMsg
+        .replace('{x}', String(remainingRequests))
+        .replace('{y}', String(effectiveRequestLimit))
+    : t.unlocksRemainingMsg
+        .replace('{x}', String(remainingContactUnlocks))
+        .replace('{y}', String(effectiveContactLimit));
 
   const handleTogglePause = async () => {
     if (!myProfile) return;
@@ -174,12 +197,43 @@ export const AccountPage: React.FC = () => {
     }
   };
 
+  const handleDecision = async (req: InterestRecord, decision: 'accepted' | 'declined') => {
+    setRequestMsg(null);
+    setBusyReqId(req.id);
+    try {
+      const res = await respondToRequest(req.id, decision);
+      if (res.ok) {
+        setRequestMsg({
+          type: 'ok',
+          text:
+            decision === 'accepted'
+              ? `${req.fromProfileCode} — ${t.mutualConnectedLabel}`
+              : `${req.fromProfileCode} — ${t.requestDeclinedLabel}`,
+        });
+      } else {
+        setRequestMsg({ type: 'err', text: res.reason || 'Could not update request.' });
+      }
+    } catch (err) {
+      setRequestMsg({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Could not update request.',
+      });
+    } finally {
+      setBusyReqId(null);
+    }
+  };
+
   const openRenewCheckout = () => {
     const matched = packages.find((p) => p.id === userRecord.subscriptionPlanId);
     const price = matched?.priceLkr || 2500;
     const planLabel = matched?.name || userRecord.subscriptionPlanName;
+    const reqLimit = matched?.requestLimit ?? matched?.interestLimit ?? effectiveRequestLimit;
+    const unlockLimit = matched?.contactUnlockLimit ?? effectiveContactLimit;
     setCheckoutOrder({
       title: `Renew ${planLabel} Membership`,
+      limitSummary: isMutualMode
+        ? t.checkoutIncludesRequests.replace('{n}', String(reqLimit))
+        : t.checkoutIncludesUnlocks.replace('{n}', String(unlockLimit)),
       amountLkr: price,
       whatsappMessage: [
         `Hello ${siteSettings.siteName},`,
@@ -209,6 +263,33 @@ export const AccountPage: React.FC = () => {
     await signOut();
     navigate('/');
   };
+
+  const renderStatusBadge = (status: InterestRecord['status']) => {
+    if (status === 'accepted') {
+      return (
+        <span className="inline-flex items-center gap-1 border border-[#15803D]/30 bg-[#15803D]/5 px-2 py-0.5 text-[11px] font-medium text-[#15803D]">
+          <CheckCircle2 className="h-3 w-3" />
+          <span>{t.statusAccepted}</span>
+        </span>
+      );
+    }
+    if (status === 'declined') {
+      return (
+        <span className="inline-flex items-center gap-1 border border-[#E6DFD3] bg-[#FAF7F2] px-2 py-0.5 text-[11px] font-medium text-[#8A7F76]">
+          <XCircle className="h-3 w-3" />
+          <span>{t.statusDeclined}</span>
+        </span>
+      );
+    }
+    return (
+      <span className="inline-flex items-center gap-1 border border-[#B89352]/40 bg-[#FAF7F2] px-2 py-0.5 text-[11px] font-medium text-[#B89352]">
+        <Clock className="h-3 w-3" />
+        <span>{t.statusPending}</span>
+      </span>
+    );
+  };
+
+  const totalRequestsCount = receivedRequests.length + sentRequests.length;
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-10 sm:px-6">
@@ -262,25 +343,42 @@ export const AccountPage: React.FC = () => {
       <div className="mt-6 flex flex-wrap gap-1 border-b border-[#E6DFD3] pb-4 text-xs">
         {(
           [
-            { id: 'overview', label: t.tabOverview },
+            { id: 'overview', label: t.tabOverview, badge: 0 },
+            {
+              id: 'requests',
+              label: `${t.tabRequests} (${totalRequestsCount})`,
+              badge: pendingReceivedCount,
+            },
             {
               id: 'recommended',
               label: `${t.tabRecommended} (${recommendedProfiles.length})`,
+              badge: 0,
             },
-            { id: 'saved', label: `${t.tabSaved} (${savedProfiles.length})` },
+            { id: 'saved', label: `${t.tabSaved} (${savedProfiles.length})`, badge: 0 },
           ] as const
         ).map((tab) => (
           <button
             key={tab.id}
             type="button"
             onClick={() => setActiveTab(tab.id)}
-            className={`whitespace-nowrap border px-4 py-2.5 font-medium transition-colors ${
+            className={`inline-flex items-center gap-2 whitespace-nowrap border px-4 py-2.5 font-medium transition-colors ${
               activeTab === tab.id
                 ? 'border-[#6B1D2F] bg-[#6B1D2F] text-white'
                 : 'border-[#E6DFD3] bg-white text-[#5E554E] hover:border-[#6B1D2F] hover:text-[#1F1A17]'
             }`}
           >
-            {tab.label}
+            <span>{tab.label}</span>
+            {tab.badge > 0 && (
+              <span
+                className={`px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums ${
+                  activeTab === tab.id
+                    ? 'bg-white text-[#6B1D2F]'
+                    : 'bg-[#6B1D2F] text-white'
+                }`}
+              >
+                {tab.badge}
+              </span>
+            )}
           </button>
         ))}
       </div>
@@ -291,26 +389,40 @@ export const AccountPage: React.FC = () => {
           <div className="mt-6 grid grid-cols-1 gap-6 md:grid-cols-2">
             {/* Subscription Status */}
             <div className="border border-[#E6DFD3] bg-white p-6">
-              <h2 className="font-editorial text-lg font-semibold text-[#1F1A17]">
-                {t.mySubscriptionTitle}
-              </h2>
-              <dl className="mt-4 divide-y divide-[#E6DFD3] text-sm">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="font-editorial text-lg font-semibold text-[#1F1A17]">
+                  {t.mySubscriptionTitle}
+                </h2>
+                <span className="text-[11px] text-[#8A7F76]">
+                  {isMutualMode ? t.connectionModeMutualBadge : t.connectionModeDirectBadge}
+                </span>
+              </div>
+
+              <div className="mt-4 border border-[#E6DFD3] bg-[#FAF7F2] px-4 py-3 text-xs font-medium text-[#1F1A17]">
+                {primaryQuotaBanner}
+              </div>
+
+              <dl className="mt-3 divide-y divide-[#E6DFD3] text-sm">
                 <div className="flex justify-between py-2.5">
                   <dt className="text-[#8A7F76]">{t.currentPlanLabel}</dt>
                   <dd className="font-semibold text-[#6B1D2F]">
                     {userRecord.subscriptionPlanName}
                   </dd>
                 </div>
+                {!isMutualMode && (
+                  <div className="flex justify-between py-2.5">
+                    <dt className="text-[#8A7F76]">{t.unlocksRemaining}</dt>
+                    <dd className="font-mono font-semibold tabular-nums text-[#1F1A17]">
+                      {remainingContactUnlocks} / {effectiveContactLimit}
+                    </dd>
+                  </div>
+                )}
                 <div className="flex justify-between py-2.5">
-                  <dt className="text-[#8A7F76]">{t.unlocksRemaining}</dt>
+                  <dt className="text-[#8A7F76]">
+                    {isMutualMode ? t.maxRequestsAllowedLabel : t.interestsRemaining}
+                  </dt>
                   <dd className="font-mono font-semibold tabular-nums text-[#1F1A17]">
-                    {remainingUnlocks} / {userRecord.contactUnlockLimit || 0}
-                  </dd>
-                </div>
-                <div className="flex justify-between py-2.5">
-                  <dt className="text-[#8A7F76]">{t.interestsRemaining}</dt>
-                  <dd className="font-mono font-semibold tabular-nums text-[#1F1A17]">
-                    {remainingInterests} / {userRecord.interestLimit ?? 5}
+                    {remainingRequests} / {effectiveRequestLimit}
                   </dd>
                 </div>
                 {userRecord.subscriptionExpiry && hasActivePaidPlan && (
@@ -420,72 +532,232 @@ export const AccountPage: React.FC = () => {
             </div>
           </div>
 
-          {/* Anonymous Interests Lists (Profile IDs only) */}
-          <div className="mt-8 grid grid-cols-1 gap-6 md:grid-cols-2">
-            <div className="border border-[#E6DFD3] bg-white p-6">
-              <h2 className="font-editorial text-lg font-semibold text-[#1F1A17]">
-                {t.receivedInterests} ({receivedInterests.length})
+          {/* Quick Preview of Pending Incoming Requests on Overview */}
+          {pendingReceivedCount > 0 && (
+            <div className="mt-6 flex flex-wrap items-center justify-between gap-4 border border-[#B89352] bg-[#FAF7F2] px-5 py-4">
+              <p className="text-sm font-medium text-[#1F1A17]">
+                {t.receivedRequestsTitle}: <strong>{pendingReceivedCount}</strong> {t.statusPending}
+              </p>
+              <button
+                type="button"
+                onClick={() => setActiveTab('requests')}
+                className="inline-flex min-h-[40px] items-center gap-2 bg-[#6B1D2F] px-4 py-2 text-xs font-medium text-white hover:bg-[#541524]"
+              >
+                <span>{t.tabRequests}</span>
+                <ArrowRight className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
+        </>
+      )}
+
+      {/* TAB 2: CONNECTION REQUESTS (RECEIVED & SENT) */}
+      {activeTab === 'requests' && (
+        <div className="mt-6 space-y-6">
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div>
+              <h2 className="font-editorial text-2xl font-semibold text-[#1F1A17]">
+                {t.requestsTabTitle}
               </h2>
-              {receivedInterests.length === 0 ? (
-                <p className="mt-4 text-xs text-[#8A7F76]">{t.noInterestsYet}</p>
+              <p className="mt-1 text-xs text-[#5E554E]">{t.requestsTabSubtitle}</p>
+            </div>
+            <span className="border border-[#E6DFD3] bg-white px-3.5 py-2 text-xs font-medium tabular-nums text-[#1F1A17]">
+              {primaryQuotaBanner}
+            </span>
+          </div>
+
+          {requestMsg && (
+            <div
+              className={`border px-4 py-3 text-xs ${
+                requestMsg.type === 'ok'
+                  ? 'border-[#B89352] bg-[#FAF7F2] text-[#1F1A17]'
+                  : 'border-[#6B1D2F]/40 bg-[#6B1D2F]/5 text-[#6B1D2F]'
+              }`}
+            >
+              {requestMsg.text}
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+            {/* RECEIVED REQUESTS */}
+            <div className="border border-[#E6DFD3] bg-white p-6">
+              <div className="flex items-center justify-between border-b border-[#E6DFD3] pb-3">
+                <h3 className="font-editorial text-lg font-semibold text-[#1F1A17]">
+                  {t.receivedRequestsTitle} ({receivedRequests.length})
+                </h3>
+              </div>
+
+              {receivedRequests.length === 0 ? (
+                <p className="mt-5 text-xs text-[#8A7F76]">{t.noReceivedRequestsYet}</p>
               ) : (
-                <ul className="mt-4 divide-y divide-[#E6DFD3] text-sm">
-                  {receivedInterests.map((item) => (
-                    <li key={item.id} className="flex items-center justify-between py-3">
-                      <div>
-                        <p className="font-mono font-medium text-[#1F1A17]">
-                          {item.fromProfileCode}
-                        </p>
-                        <p className="text-xs text-[#8A7F76]">
-                          {new Date(item.createdAt).toLocaleDateString()}
-                        </p>
-                      </div>
-                      <Link
-                        to={`/proposals/${item.fromUid}`}
-                        className="text-xs font-medium text-[#6B1D2F] hover:underline"
-                      >
-                        {t.viewProfile}
-                      </Link>
-                    </li>
-                  ))}
+                <ul className="mt-3 divide-y divide-[#E6DFD3] text-sm">
+                  {receivedRequests.map((item) => {
+                    const phone = acceptedPhones[item.fromUid] || '';
+                    const isBusy = busyReqId === item.id;
+                    return (
+                      <li key={item.id} className="space-y-3 py-4">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div>
+                            <div className="flex items-center gap-2.5">
+                              <Link
+                                to={`/proposals/${item.fromUid}`}
+                                className="font-mono text-base font-semibold text-[#1F1A17] hover:text-[#6B1D2F]"
+                              >
+                                {item.fromProfileCode}
+                              </Link>
+                              {renderStatusBadge(item.status)}
+                            </div>
+                            <p className="mt-0.5 text-xs text-[#8A7F76]">
+                              {new Date(item.createdAt).toLocaleDateString()}
+                            </p>
+                          </div>
+
+                          <Link
+                            to={`/proposals/${item.fromUid}`}
+                            className="text-xs font-medium text-[#6B1D2F] hover:underline"
+                          >
+                            {t.viewProfile} →
+                          </Link>
+                        </div>
+
+                        {item.status === 'pending' && (
+                          <div className="flex flex-wrap items-center gap-2">
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => handleDecision(item, 'accepted')}
+                              className="inline-flex min-h-[38px] items-center gap-1.5 bg-[#6B1D2F] px-4 py-1.5 text-xs font-medium text-white hover:bg-[#541524] disabled:opacity-60"
+                            >
+                              <Check className="h-3.5 w-3.5" />
+                              <span>{t.acceptRequestBtn}</span>
+                            </button>
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => handleDecision(item, 'declined')}
+                              className="inline-flex min-h-[38px] items-center gap-1.5 border border-[#E6DFD3] bg-white px-4 py-1.5 text-xs font-medium text-[#5E554E] hover:border-[#6B1D2F] hover:text-[#6B1D2F] disabled:opacity-60"
+                            >
+                              <XCircle className="h-3.5 w-3.5" />
+                              <span>{t.declineRequestBtn}</span>
+                            </button>
+                          </div>
+                        )}
+
+                        {item.status === 'accepted' && phone && (
+                          <div className="border border-[#B89352]/50 bg-[#FAF7F2] px-3.5 py-3">
+                            <p className="font-mono text-sm font-semibold tabular-nums text-[#1F1A17]">
+                              {phone}
+                            </p>
+                            <div className="mt-2.5 flex flex-wrap gap-2">
+                              <a
+                                href={`tel:${phone.replace(/\s+/g, '')}`}
+                                className="inline-flex min-h-[36px] items-center gap-1.5 bg-[#6B1D2F] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#541524]"
+                              >
+                                <Phone className="h-3.5 w-3.5" />
+                                <span>{t.callNow}</span>
+                              </a>
+                              <a
+                                href={buildWhatsAppUrl(
+                                  phone,
+                                  `Hello, I accepted your connection request (${item.fromProfileCode}) on ${siteSettings.siteName}.`
+                                )}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex min-h-[36px] items-center gap-1.5 border border-[#1F1A17]/20 bg-white px-3 py-1.5 text-xs font-medium text-[#1F1A17] hover:border-[#6B1D2F] hover:text-[#6B1D2F]"
+                              >
+                                <MessageCircle className="h-3.5 w-3.5 text-[#6B1D2F]" />
+                                <span>{t.chatOnWhatsApp}</span>
+                              </a>
+                            </div>
+                          </div>
+                        )}
+                      </li>
+                    );
+                  })}
                 </ul>
               )}
             </div>
 
+            {/* SENT REQUESTS */}
             <div className="border border-[#E6DFD3] bg-white p-6">
-              <h2 className="font-editorial text-lg font-semibold text-[#1F1A17]">
-                {t.sentInterests} ({sentInterests.length})
-              </h2>
-              {sentInterests.length === 0 ? (
-                <p className="mt-4 text-xs text-[#8A7F76]">{t.noInterestsYet}</p>
+              <div className="flex items-center justify-between border-b border-[#E6DFD3] pb-3">
+                <h3 className="font-editorial text-lg font-semibold text-[#1F1A17]">
+                  {t.sentRequestsTitle} ({sentRequests.length})
+                </h3>
+              </div>
+
+              {sentRequests.length === 0 ? (
+                <p className="mt-5 text-xs text-[#8A7F76]">{t.noSentRequestsYet}</p>
               ) : (
-                <ul className="mt-4 divide-y divide-[#E6DFD3] text-sm">
-                  {sentInterests.map((item) => (
-                    <li key={item.id} className="flex items-center justify-between py-3">
-                      <div>
-                        <p className="font-mono font-medium text-[#1F1A17]">
-                          {item.toProfileCode || item.toProfileId}
-                        </p>
-                        <p className="text-xs text-[#8A7F76]">
-                          {new Date(item.createdAt).toLocaleDateString()}
-                        </p>
-                      </div>
-                      <Link
-                        to={`/proposals/${item.toProfileId}`}
-                        className="text-xs font-medium text-[#6B1D2F] hover:underline"
-                      >
-                        {t.viewProfile}
-                      </Link>
-                    </li>
-                  ))}
+                <ul className="mt-3 divide-y divide-[#E6DFD3] text-sm">
+                  {sentRequests.map((item) => {
+                    const partnerId = item.toProfileId || item.toUid;
+                    const phone = acceptedPhones[partnerId] || '';
+                    return (
+                      <li key={item.id} className="space-y-3 py-4">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div>
+                            <div className="flex items-center gap-2.5">
+                              <Link
+                                to={`/proposals/${partnerId}`}
+                                className="font-mono text-base font-semibold text-[#1F1A17] hover:text-[#6B1D2F]"
+                              >
+                                {item.toProfileCode || partnerId}
+                              </Link>
+                              {renderStatusBadge(item.status)}
+                            </div>
+                            <p className="mt-0.5 text-xs text-[#8A7F76]">
+                              {new Date(item.createdAt).toLocaleDateString()}
+                            </p>
+                          </div>
+
+                          <Link
+                            to={`/proposals/${partnerId}`}
+                            className="text-xs font-medium text-[#6B1D2F] hover:underline"
+                          >
+                            {t.viewProfile} →
+                          </Link>
+                        </div>
+
+                        {item.status === 'accepted' && phone && (
+                          <div className="border border-[#B89352]/50 bg-[#FAF7F2] px-3.5 py-3">
+                            <p className="font-mono text-sm font-semibold tabular-nums text-[#1F1A17]">
+                              {phone}
+                            </p>
+                            <div className="mt-2.5 flex flex-wrap gap-2">
+                              <a
+                                href={`tel:${phone.replace(/\s+/g, '')}`}
+                                className="inline-flex min-h-[36px] items-center gap-1.5 bg-[#6B1D2F] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#541524]"
+                              >
+                                <Phone className="h-3.5 w-3.5" />
+                                <span>{t.callNow}</span>
+                              </a>
+                              <a
+                                href={buildWhatsAppUrl(
+                                  phone,
+                                  `Hello, thank you for accepting my connection request on ${siteSettings.siteName} (${userRecord.profileCode}).`
+                                )}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex min-h-[36px] items-center gap-1.5 border border-[#1F1A17]/20 bg-white px-3 py-1.5 text-xs font-medium text-[#1F1A17] hover:border-[#6B1D2F] hover:text-[#6B1D2F]"
+                              >
+                                <MessageCircle className="h-3.5 w-3.5 text-[#6B1D2F]" />
+                                <span>{t.chatOnWhatsApp}</span>
+                              </a>
+                            </div>
+                          </div>
+                        )}
+                      </li>
+                    );
+                  })}
                 </ul>
               )}
             </div>
           </div>
-        </>
+        </div>
       )}
 
-      {/* TAB 2: RECOMMENDED FOR YOU */}
+      {/* TAB 3: RECOMMENDED FOR YOU */}
       {activeTab === 'recommended' && (
         <div className="mt-6">
           <div className="flex flex-wrap items-end justify-between gap-3">
@@ -527,7 +799,7 @@ export const AccountPage: React.FC = () => {
         </div>
       )}
 
-      {/* TAB 3: SAVED SHORTLIST */}
+      {/* TAB 4: SAVED SHORTLIST */}
       {activeTab === 'saved' && (
         <div className="mt-6">
           <h2 className="font-editorial text-2xl font-semibold text-[#1F1A17]">
@@ -563,6 +835,7 @@ export const AccountPage: React.FC = () => {
         open={Boolean(checkoutOrder)}
         onClose={() => setCheckoutOrder(null)}
         itemTitle={checkoutOrder?.title || ''}
+        limitSummary={checkoutOrder?.limitSummary}
         amountLkr={checkoutOrder?.amountLkr || 0}
         profileCode={userRecord.profileCode}
         whatsappMessage={checkoutOrder?.whatsappMessage || ''}
@@ -570,3 +843,4 @@ export const AccountPage: React.FC = () => {
     </div>
   );
 };
+

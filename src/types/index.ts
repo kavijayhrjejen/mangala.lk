@@ -6,6 +6,8 @@ export type Gender = 'male' | 'female';
 
 export type PhotoPrivacy = 'public' | 'locked';
 
+export type ConnectionMode = 'direct_unlock' | 'mutual_request';
+
 export interface BankDetails {
   bankName: string;
   bankBranch: string;
@@ -18,7 +20,8 @@ export interface SiteSettings {
   siteName: string;
   logoUrl: string;
   faviconUrl: string;
-  // Operational fields (Admin & Manager write in settings/operations)
+  // Operational fields (Admin & Manager write in settings/operations & settings/site)
+  connectionMode: ConnectionMode;
   whatsappNumber: string;
   bankDetails: BankDetails;
   boostPriceLkr: number;
@@ -32,6 +35,7 @@ export interface SubscriptionPackage {
   priceLkr: number;
   durationDays: number;
   contactUnlockLimit: number;
+  requestLimit?: number;
   interestLimit: number;
   features: string[];
   active: boolean;
@@ -67,6 +71,7 @@ export interface UserRecord {
   contactUnlocksUsed: number;
   interestLimit: number;
   interestsSentCount: number;
+  customLimitsOverride?: boolean;
   unlockedProfileIds: string[];
   savedProfileIds?: string[];
   lastActiveAt?: string;
@@ -90,6 +95,7 @@ export interface MatrimonialProfile {
   profession: string;
   bio: string;
   contactPhone: string;
+  hasContactPhone?: boolean;
   photos: string[];
   isPhotoBlurred?: boolean;
   photoPrivacy: PhotoPrivacy;
@@ -124,6 +130,7 @@ export interface InterestRecord {
   toProfileCode: string;
   status: 'pending' | 'accepted' | 'declined';
   createdAt: string;
+  respondedAt?: string;
 }
 
 export type ReportReason =

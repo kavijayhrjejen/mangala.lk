@@ -83,7 +83,7 @@ export const CreateProfilePage: React.FC = () => {
       setReligion(myProfile.religion || RELIGIONS[0]);
       setEducation(myProfile.education || EDUCATION_LEVELS[0]);
       setProfession(myProfile.profession || '');
-      setContactPhone(myProfile.contactPhone || '');
+      setContactPhone(myProfile.contactPhone || userRecord?.phone || '');
       setBio(myProfile.bio || '');
       setPhotos(myProfile.photos || []);
       setIsPhotoBlurred(isProfilePhotoBlurred(myProfile));
@@ -305,7 +305,8 @@ export const CreateProfilePage: React.FC = () => {
         education,
         profession: profession.trim(),
         bio: bio.trim(),
-        contactPhone: contactPhone.trim(),
+        contactPhone: '',
+        hasContactPhone: true,
         photos,
         isPhotoBlurred,
         photoPrivacy: isPhotoBlurred ? ('locked' as const) : ('public' as const),
@@ -326,8 +327,32 @@ export const CreateProfilePage: React.FC = () => {
         updatedAt: nowIso,
       };
 
-      await setDoc(doc(db, 'profiles', firebaseUser.uid), profilePayload, { merge: true });
-      cacheProfile({ id: firebaseUser.uid, ...profilePayload });
+      // Write phone number to protected private subcollection; fall back gracefully if rules not yet deployed
+      let privateSaved = false;
+      try {
+        await setDoc(
+          doc(db, 'profiles', firebaseUser.uid, 'private', 'contact'),
+          {
+            contactPhone: contactPhone.trim(),
+            updatedAt: nowIso,
+          },
+          { merge: true }
+        );
+        privateSaved = true;
+      } catch {
+        privateSaved = false;
+      }
+
+      const finalPayload = privateSaved
+        ? profilePayload
+        : { ...profilePayload, contactPhone: contactPhone.trim() };
+
+      await setDoc(doc(db, 'profiles', firebaseUser.uid), finalPayload, { merge: true });
+      cacheProfile({
+        id: firebaseUser.uid,
+        ...finalPayload,
+        contactPhone: contactPhone.trim(),
+      });
       invalidateDirectoryCache();
 
       try {

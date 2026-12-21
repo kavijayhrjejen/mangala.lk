@@ -1,7 +1,8 @@
 import { initializeApp, getApps, getApp } from 'firebase/app';
 import { getAuth, GoogleAuthProvider } from 'firebase/auth';
-import { getFirestore } from 'firebase/firestore';
+import { doc, getDoc, getFirestore } from 'firebase/firestore';
 import { getStorage } from 'firebase/storage';
+import type { SubscriptionPackage, UserRecord } from '../types';
 
 export const SUPER_ADMIN_EMAIL = (
   import.meta.env.VITE_SUPER_ADMIN_EMAIL || 'kjayashan9@gmail.com'
@@ -114,4 +115,78 @@ export function isProfilePhotoBlurred(profile: {
   }
   return profile.photoPrivacy === 'locked';
 }
+
+/**
+ * Deterministic pair document ID for mutual connection requests (`minUid_maxUid`).
+ * Prevents duplicate requests between the same pair and enables O(1) Firestore security rule lookups.
+ */
+export function getConnectionPairId(uidA: string, uidB: string): string {
+  return uidA < uidB ? `${uidA}_${uidB}` : `${uidB}_${uidA}`;
+}
+
+/**
+ * Resolve a user's effective Contact Unlock Limit & Connection Request Limit dynamically from
+ * their active Subscription Package (so admin changes in Package Manager take effect immediately),
+ * while still respecting explicit per-user overrides set in User Management.
+ */
+export function resolveEffectiveUserLimits(
+  userRecord: UserRecord | null,
+  packages: SubscriptionPackage[],
+  hasActivePaidPlan: boolean
+): { contactUnlockLimit: number; requestLimit: number } {
+  if (!userRecord) {
+    const freePkg = packages.find((p) => p.id === 'free');
+    return {
+      contactUnlockLimit: freePkg?.contactUnlockLimit ?? 0,
+      requestLimit: freePkg?.requestLimit ?? freePkg?.interestLimit ?? 5,
+    };
+  }
+
+  const effectivePlanId = hasActivePaidPlan ? userRecord.subscriptionPlanId : 'free';
+  const matchedPkg =
+    packages.find((p) => p.id === effectivePlanId) || packages.find((p) => p.id === 'free');
+
+  if (userRecord.customLimitsOverride) {
+    return {
+      contactUnlockLimit: Math.max(0, userRecord.contactUnlockLimit || 0),
+      requestLimit: Math.max(0, userRecord.interestLimit ?? 5),
+    };
+  }
+
+  return {
+    contactUnlockLimit: Math.max(
+      0,
+      matchedPkg ? matchedPkg.contactUnlockLimit : userRecord.contactUnlockLimit || 0
+    ),
+    requestLimit: Math.max(
+      0,
+      matchedPkg
+        ? (matchedPkg.requestLimit ?? matchedPkg.interestLimit ?? 5)
+        : (userRecord.interestLimit ?? 5)
+    ),
+  };
+}
+
+/**
+ * Fetch a member's protected contact phone number from `profiles/{profileId}/private/contact`
+ * (protected by Firestore Security Rules) with graceful fallback to legacy `profile.contactPhone`.
+ */
+export async function fetchProtectedContactPhone(
+  profileId: string,
+  fallbackPhone?: string
+): Promise<string> {
+  try {
+    const snap = await getDoc(doc(db, 'profiles', profileId, 'private', 'contact'));
+    if (snap.exists()) {
+      const data = snap.data() as { contactPhone?: string };
+      if (data.contactPhone && data.contactPhone.trim()) {
+        return data.contactPhone.trim();
+      }
+    }
+  } catch {
+    // Fall back to legacy field if private subcollection isn't readable or deployed yet
+  }
+  return (fallbackPhone || '').trim();
+}
+
 

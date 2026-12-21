@@ -78,7 +78,7 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({ users, isA
     const matched = packages.find((p) => p.id === nextPlanId);
     if (matched) {
       setUnlockLimit(matched.contactUnlockLimit);
-      setInterestLimit(matched.interestLimit);
+      setInterestLimit(matched.requestLimit ?? matched.interestLimit);
       if (matched.priceLkr > 0) {
         const exp = new Date();
         exp.setDate(exp.getDate() + (matched.durationDays || 30));
@@ -120,6 +120,13 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({ users, isA
         ? new Date(`${featuredUntilDate}T23:59:59.000Z`).toISOString()
         : null;
 
+      const pkgUnlockDefault = matchedPlan?.contactUnlockLimit ?? 0;
+      const pkgReqDefault = matchedPlan?.requestLimit ?? matchedPlan?.interestLimit ?? 5;
+      const nextUnlockLimit = Number(unlockLimit) || 0;
+      const nextRequestLimit = Number(interestLimit) || 0;
+      const isCustomOverride =
+        nextUnlockLimit !== pkgUnlockDefault || nextRequestLimit !== pkgReqDefault;
+
       const updatePayload: Record<string, unknown> = {
         subscriptionPlanId: matchedPlan?.id || 'free',
         subscriptionPlanName: matchedPlan?.name || 'Free',
@@ -129,8 +136,9 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({ users, isA
           : expiryDate
             ? new Date(`${expiryDate}T23:59:59.000Z`).toISOString()
             : null,
-        contactUnlockLimit: Number(unlockLimit) || 0,
-        interestLimit: Number(interestLimit) || 5,
+        contactUnlockLimit: nextUnlockLimit,
+        interestLimit: nextRequestLimit,
+        customLimitsOverride: isCustomOverride,
         isVerified,
         featuredUntil: featuredIso,
         suspended,
@@ -143,6 +151,7 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({ users, isA
       }
       if (resetUsedUnlocks) {
         updatePayload.contactUnlocksUsed = 0;
+        updatePayload.interestsSentCount = 0;
       }
 
       await updateDoc(doc(db, 'users', selectedUser.uid), updatePayload);

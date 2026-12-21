@@ -11,15 +11,26 @@ import { SubscriptionPackage } from '../types';
 export const PackagesPage: React.FC = () => {
   const { t } = useLanguage();
   const { packages, siteSettings } = useSiteConfig();
-  const { firebaseUser, userRecord, hasActivePaidPlan } = useAuth();
+  const {
+    firebaseUser,
+    userRecord,
+    hasActivePaidPlan,
+    effectiveContactLimit,
+    effectiveRequestLimit,
+    remainingContactUnlocks,
+    remainingRequests,
+  } = useAuth();
+
+  const isMutualMode = siteSettings.connectionMode === 'mutual_request';
 
   useDocumentMeta({
     title: `${t.packagesTitle} — ${siteSettings.siteName}`,
-    description: t.packagesSubtitle,
+    description: isMutualMode ? t.packagesMutualSubtitle : t.packagesSubtitle,
   });
 
   const [checkoutOrder, setCheckoutOrder] = useState<{
     title: string;
+    limitSummary?: string;
     amountLkr: number;
     whatsappMessage: string;
   } | null>(null);
@@ -28,16 +39,25 @@ export const PackagesPage: React.FC = () => {
   const profileIdText = userRecord?.profileCode || 'New Member';
 
   const openPackageCheckout = (pkg: SubscriptionPackage) => {
+    const reqLimit = pkg.requestLimit ?? pkg.interestLimit;
+    const limitSummary = isMutualMode
+      ? t.checkoutIncludesRequests.replace('{n}', String(reqLimit))
+      : t.checkoutIncludesUnlocks.replace('{n}', String(pkg.contactUnlockLimit));
+
     const msg = [
       `Hello ${siteSettings.siteName},`,
       `I would like to activate a membership package.`,
       `Profile ID: ${profileIdText}`,
       `Package: ${pkg.name} (LKR ${pkg.priceLkr.toLocaleString()} / ${pkg.durationDays} days)`,
+      isMutualMode
+        ? `Allowance: Up to ${reqLimit} connection requests`
+        : `Allowance: Up to ${pkg.contactUnlockLimit} contact unlocks & ${reqLimit} requests`,
       `I have transferred via bank and am attaching my payment slip.`,
     ].join('\n');
 
     setCheckoutOrder({
       title: `${pkg.name} Membership (${pkg.durationDays} ${t.daysValidity})`,
+      limitSummary,
       amountLkr: pkg.priceLkr,
       whatsappMessage: msg,
     });
@@ -60,14 +80,25 @@ export const PackagesPage: React.FC = () => {
     });
   };
 
+  const quotaStatusText = isMutualMode
+    ? t.requestsRemainingMsg
+        .replace('{x}', String(remainingRequests))
+        .replace('{y}', String(effectiveRequestLimit))
+    : t.unlocksRemainingMsg
+        .replace('{x}', String(remainingContactUnlocks))
+        .replace('{y}', String(effectiveContactLimit));
+
   return (
     <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6 sm:py-14">
       <div className="max-w-2xl border-b border-[#E6DFD3] pb-6">
-        <h1 className="font-editorial text-3xl font-semibold text-[#1F1A17] sm:text-4xl">
+        <p className="text-xs font-medium tracking-[0.12em] text-[#B89352]">
+          {isMutualMode ? t.connectionModeMutualBadge : t.connectionModeDirectBadge}
+        </p>
+        <h1 className="font-editorial mt-2 text-3xl font-semibold text-[#1F1A17] sm:text-4xl">
           {t.packagesTitle}
         </h1>
         <p className="mt-2.5 text-sm leading-relaxed text-[#5E554E]">
-          {t.packagesSubtitle}
+          {isMutualMode ? t.packagesMutualSubtitle : t.packagesSubtitle}
         </p>
       </div>
 
@@ -83,15 +114,7 @@ export const PackagesPage: React.FC = () => {
               {t.currentPlanLabel}:{' '}
               <strong className="text-[#6B1D2F]">{userRecord.subscriptionPlanName}</strong>
             </span>
-            <span className="tabular-nums">
-              {t.unlocksRemaining}:{' '}
-              <strong className="text-[#1F1A17]">
-                {Math.max(
-                  0,
-                  (userRecord.contactUnlockLimit || 0) - (userRecord.contactUnlocksUsed || 0)
-                )}
-              </strong>
-            </span>
+            <span className="font-medium tabular-nums text-[#1F1A17]">{quotaStatusText}</span>
           </div>
           {userRecord.subscriptionExpiry && hasActivePaidPlan && (
             <span className="tabular-nums text-[#5E554E]">
@@ -108,6 +131,7 @@ export const PackagesPage: React.FC = () => {
       <div className="mt-8 grid grid-cols-1 gap-6 md:grid-cols-3">
         {activePackages.map((pkg) => {
           const isFree = pkg.priceLkr === 0;
+          const reqLimit = pkg.requestLimit ?? pkg.interestLimit;
           const isCurrentPlan =
             userRecord &&
             userRecord.subscriptionPlanId === pkg.id &&
@@ -150,21 +174,40 @@ export const PackagesPage: React.FC = () => {
               </div>
 
               <dl className="mt-5 space-y-2 border-b border-[#E6DFD3] pb-5 text-xs">
-                <div className="flex items-center justify-between">
-                  <dt className="text-[#5E554E]">{t.contactUnlocksLabel}</dt>
-                  <dd className="font-mono font-semibold tabular-nums text-[#1F1A17]">
-                    {pkg.contactUnlockLimit}
-                  </dd>
-                </div>
-                <div className="flex items-center justify-between">
-                  <dt className="text-[#5E554E]">{t.interestsAllowedLabel}</dt>
-                  <dd className="font-mono font-semibold tabular-nums text-[#1F1A17]">
-                    {pkg.interestLimit}
-                  </dd>
-                </div>
+                {isMutualMode ? (
+                  <div className="flex items-center justify-between">
+                    <dt className="font-medium text-[#1F1A17]">{t.maxRequestsAllowedLabel}</dt>
+                    <dd className="font-mono text-sm font-semibold tabular-nums text-[#6B1D2F]">
+                      {reqLimit}
+                    </dd>
+                  </div>
+                ) : (
+                  <>
+                    <div className="flex items-center justify-between">
+                      <dt className="font-medium text-[#1F1A17]">{t.contactUnlocksLabel}</dt>
+                      <dd className="font-mono text-sm font-semibold tabular-nums text-[#6B1D2F]">
+                        {pkg.contactUnlockLimit}
+                      </dd>
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <dt className="text-[#5E554E]">{t.maxRequestsAllowedLabel}</dt>
+                      <dd className="font-mono font-semibold tabular-nums text-[#1F1A17]">
+                        {reqLimit}
+                      </dd>
+                    </div>
+                  </>
+                )}
               </dl>
 
               <ul className="mt-5 flex-1 space-y-2.5 text-sm text-[#5E554E]">
+                <li className="flex items-start gap-2.5 font-medium text-[#1F1A17]">
+                  <Check className="mt-0.5 h-4 w-4 shrink-0 text-[#6B1D2F]" />
+                  <span>
+                    {isMutualMode
+                      ? t.checkoutIncludesRequests.replace('{n}', String(reqLimit))
+                      : t.checkoutIncludesUnlocks.replace('{n}', String(pkg.contactUnlockLimit))}
+                  </span>
+                </li>
                 {pkg.features.map((feat, idx) => (
                   <li key={idx} className="flex items-start gap-2.5">
                     <Check className="mt-0.5 h-4 w-4 shrink-0 text-[#B89352]" />
@@ -242,6 +285,7 @@ export const PackagesPage: React.FC = () => {
         open={Boolean(checkoutOrder)}
         onClose={() => setCheckoutOrder(null)}
         itemTitle={checkoutOrder?.title || ''}
+        limitSummary={checkoutOrder?.limitSummary}
         amountLkr={checkoutOrder?.amountLkr || 0}
         profileCode={profileIdText}
         whatsappMessage={checkoutOrder?.whatsappMessage || ''}
@@ -249,3 +293,4 @@ export const PackagesPage: React.FC = () => {
     </div>
   );
 };
+

@@ -171,9 +171,15 @@ export const HomePage: React.FC = () => {
                   </p>
                 </div>
                 <div className="py-5">
-                  <h3 className="text-base font-semibold text-[#6B1D2F]">{t.step3Title}</h3>
+                  <h3 className="text-base font-semibold text-[#6B1D2F]">
+                    {siteSettings.connectionMode === 'mutual_request'
+                      ? t.step3MutualTitle
+                      : t.step3Title}
+                  </h3>
                   <p className="mt-1.5 text-sm leading-relaxed text-[#5E554E]">
-                    {t.step3Desc}
+                    {siteSettings.connectionMode === 'mutual_request'
+                      ? t.step3MutualDesc
+                      : t.step3Desc}
                   </p>
                 </div>
               </div>

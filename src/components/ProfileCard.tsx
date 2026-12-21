@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { BadgeCheck, Bookmark } from 'lucide-react';
 import { MatrimonialProfile } from '../types';
 import { useLanguage } from '../contexts/LanguageContext';
+import { useSiteConfig } from '../contexts/SiteConfigContext';
 import { useAuth } from '../contexts/AuthContext';
 import {
   formatLastActive,
@@ -19,14 +20,22 @@ interface ProfileCardProps {
 
 export const ProfileCard: React.FC<ProfileCardProps> = ({ profile }) => {
   const { t } = useLanguage();
-  const { firebaseUser, userRecord, isStaff, toggleSavedProfile } = useAuth();
+  const { siteSettings } = useSiteConfig();
+  const { firebaseUser, userRecord, isStaff, isMutuallyConnectedWith, toggleSavedProfile } =
+    useAuth();
   const navigate = useNavigate();
 
   const isOwnProfile = Boolean(firebaseUser && profile.uid === firebaseUser.uid);
-  const isUnlockedByUser = Boolean(userRecord?.unlockedProfileIds?.includes(profile.id));
+  const isMutualMode = siteSettings.connectionMode === 'mutual_request';
+  const hasPhotoAccess = Boolean(
+    isOwnProfile ||
+      isStaff ||
+      (isMutualMode
+        ? isMutuallyConnectedWith(profile.uid)
+        : userRecord?.unlockedProfileIds?.includes(profile.id))
+  );
   // User-Controlled Blur ONLY: photo renders clearly unless the profile owner enabled Blur / Hide My Photo
-  const shouldBlurPhoto =
-    isProfilePhotoBlurred(profile) && !isOwnProfile && !isUnlockedByUser && !isStaff;
+  const shouldBlurPhoto = isProfilePhotoBlurred(profile) && !hasPhotoAccess;
 
   const isSaved = Boolean(userRecord?.savedProfileIds?.includes(profile.id));
   const featured = isProfileFeatured(profile.featuredUntil);

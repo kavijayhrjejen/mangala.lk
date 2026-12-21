@@ -1,7 +1,21 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
-import { collection, doc, getDoc, getDocs, orderBy, query } from 'firebase/firestore';
+import {
+  collection,
+  doc,
+  getDoc,
+  getDocs,
+  onSnapshot,
+  orderBy,
+  query,
+} from 'firebase/firestore';
 import { db } from '../lib/firebase';
-import { BankDetails, ReviewItem, SiteSettings, SubscriptionPackage } from '../types';
+import {
+  BankDetails,
+  ConnectionMode,
+  ReviewItem,
+  SiteSettings,
+  SubscriptionPackage,
+} from '../types';
 import {
   DEFAULT_PACKAGES,
   DEFAULT_REVIEWS,
@@ -16,12 +30,34 @@ interface SiteConfigContextValue {
   refreshSiteConfig: () => Promise<void>;
 }
 
-const CACHE_KEY = 'mlk_site_config_v2';
+const CACHE_KEY = 'mlk_site_config_v3';
 
 interface CachedSiteConfig {
   siteSettings: SiteSettings;
   packages: SubscriptionPackage[];
   reviews: ReviewItem[];
+}
+
+function normalizeConnectionMode(value: unknown): ConnectionMode | null {
+  if (value === 'mutual_request' || value === 'direct_unlock') return value;
+  return null;
+}
+
+function normalizePackages(items: SubscriptionPackage[]): SubscriptionPackage[] {
+  return items.map((pkg) => {
+    const reqLimit =
+      typeof pkg.requestLimit === 'number'
+        ? pkg.requestLimit
+        : typeof pkg.interestLimit === 'number'
+          ? pkg.interestLimit
+          : 5;
+    return {
+      ...pkg,
+      contactUnlockLimit: Number(pkg.contactUnlockLimit) || 0,
+      requestLimit: reqLimit,
+      interestLimit: reqLimit,
+    };
+  });
 }
 
 function readCachedConfig(): CachedSiteConfig | null {
@@ -34,6 +70,9 @@ function readCachedConfig(): CachedSiteConfig | null {
       siteSettings: {
         ...DEFAULT_SITE_SETTINGS,
         ...parsed.siteSettings,
+        connectionMode:
+          normalizeConnectionMode(parsed.siteSettings.connectionMode) ||
+          DEFAULT_SITE_SETTINGS.connectionMode,
         bankDetails: {
           ...DEFAULT_SITE_SETTINGS.bankDetails,
           ...(parsed.siteSettings.bankDetails || {}),
@@ -41,7 +80,7 @@ function readCachedConfig(): CachedSiteConfig | null {
       },
       packages:
         Array.isArray(parsed.packages) && parsed.packages.length > 0
-          ? parsed.packages
+          ? normalizePackages(parsed.packages)
           : DEFAULT_PACKAGES,
       reviews:
         Array.isArray(parsed.reviews) && parsed.reviews.length > 0
@@ -50,6 +89,14 @@ function readCachedConfig(): CachedSiteConfig | null {
     };
   } catch {
     return null;
+  }
+}
+
+function writeCachedConfig(payload: CachedSiteConfig): void {
+  try {
+    localStorage.setItem(CACHE_KEY, JSON.stringify(payload));
+  } catch {
+    // ignore storage quota errors
   }
 }
 
@@ -71,7 +118,7 @@ export const SiteConfigProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
   const refreshSiteConfig = useCallback(async () => {
     try {
-      // Single parallel batch instead of 5 persistent WebSocket onSnapshot streams on startup
+      // Single parallel batch for fast initial hydration
       const [legacySnap, brandingSnap, opsSnap, packagesSnap, reviewsSnap] =
         await Promise.all([
           getDoc(doc(db, 'settings', 'site')).catch(() => null),
@@ -99,6 +146,11 @@ export const SiteConfigProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         ...(ops.bankDetails || {}),
       };
 
+      const resolvedMode: ConnectionMode =
+        normalizeConnectionMode(legacy.connectionMode) ||
+        normalizeConnectionMode(ops.connectionMode) ||
+        DEFAULT_SITE_SETTINGS.connectionMode;
+
       const nextSettings: SiteSettings = {
         siteName:
           brand.siteName?.trim() ||
@@ -116,6 +168,7 @@ export const SiteConfigProvider: React.FC<{ children: React.ReactNode }> = ({ ch
             : legacy.faviconUrl !== undefined
               ? legacy.faviconUrl
               : DEFAULT_SITE_SETTINGS.faviconUrl,
+        connectionMode: resolvedMode,
         whatsappNumber:
           ops.whatsappNumber?.trim() ||
           legacy.whatsappNumber?.trim() ||
@@ -135,7 +188,7 @@ export const SiteConfigProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         : null;
       const nextPackages =
         Array.isArray(pkgData?.items) && pkgData.items.length > 0
-          ? pkgData.items
+          ? normalizePackages(pkgData.items)
           : DEFAULT_PACKAGES;
 
       const nextReviews =
@@ -150,18 +203,11 @@ export const SiteConfigProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       setPackages(nextPackages);
       setReviews(nextReviews);
 
-      try {
-        localStorage.setItem(
-          CACHE_KEY,
-          JSON.stringify({
-            siteSettings: nextSettings,
-            packages: nextPackages,
-            reviews: nextReviews,
-          })
-        );
-      } catch {
-        // ignore storage quota errors
-      }
+      writeCachedConfig({
+        siteSettings: nextSettings,
+        packages: nextPackages,
+        reviews: nextReviews,
+      });
     } finally {
       setLoadingConfig(false);
     }
@@ -169,6 +215,52 @@ export const SiteConfigProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
   useEffect(() => {
     refreshSiteConfig();
+
+    // Lightweight live listener on `settings/site` & `settings/packages` so switching
+    // connectionMode or package limits in /manage reflects immediately across all open views
+    const unsubSite = onSnapshot(
+      doc(db, 'settings', 'site'),
+      (snap) => {
+        if (!snap.exists()) return;
+        const data = snap.data() as Partial<SiteSettings>;
+        const liveMode = normalizeConnectionMode(data.connectionMode);
+        if (!liveMode) return;
+        setSiteSettings((prev) => {
+          if (prev.connectionMode === liveMode) return prev;
+          const updated: SiteSettings = { ...prev, connectionMode: liveMode };
+          const cached = readCachedConfig();
+          writeCachedConfig({
+            siteSettings: updated,
+            packages: cached?.packages ?? DEFAULT_PACKAGES,
+            reviews: cached?.reviews ?? DEFAULT_REVIEWS,
+          });
+          return updated;
+        });
+      },
+      () => {}
+    );
+
+    const unsubPackages = onSnapshot(
+      doc(db, 'settings', 'packages'),
+      (snap) => {
+        if (!snap.exists()) return;
+        const data = snap.data() as { items?: SubscriptionPackage[] };
+        if (Array.isArray(data.items) && data.items.length > 0) {
+          const normalized = normalizePackages(data.items);
+          setPackages(normalized);
+          const cached = readCachedConfig();
+          if (cached) {
+            writeCachedConfig({ ...cached, packages: normalized });
+          }
+        }
+      },
+      () => {}
+    );
+
+    return () => {
+      unsubSite();
+      unsubPackages();
+    };
   }, [refreshSiteConfig]);
 
   useEffect(() => {

@@ -236,6 +236,42 @@ export interface TranslationDictionary {
   footerTagline: string;
   footerRights: string;
   footerPrivacyNote: string;
+
+  // Global Connection Mode & Mutual Requests
+  sendConnectionRequestBtn: string;
+  connectionRequestSentLabel: string;
+  mutualRequestPendingNote: string;
+  mutualRequestReceivedTitle: string;
+  mutualRequestReceivedDesc: string;
+  acceptRequestBtn: string;
+  declineRequestBtn: string;
+  mutualConnectedLabel: string;
+  requestDeclinedLabel: string;
+  requestLimitReached: string;
+  requestsRemainingMsg: string;
+  unlocksRemainingMsg: string;
+  mutualContactLockedMessage: string;
+  photoMutualUnlockHint: string;
+  packagesMutualSubtitle: string;
+  maxRequestsAllowedLabel: string;
+  step3MutualTitle: string;
+  step3MutualDesc: string;
+  tabRequests: string;
+  requestsTabTitle: string;
+  requestsTabSubtitle: string;
+  receivedRequestsTitle: string;
+  sentRequestsTitle: string;
+  statusPending: string;
+  statusAccepted: string;
+  statusDeclined: string;
+  noReceivedRequestsYet: string;
+  noSentRequestsYet: string;
+  upgradeForMoreRequests: string;
+  requestsLeftShort: string;
+  connectionModeDirectBadge: string;
+  connectionModeMutualBadge: string;
+  checkoutIncludesUnlocks: string;
+  checkoutIncludesRequests: string;
 }
 
 export const TRANSLATIONS: Record<Language, TranslationDictionary> = {
@@ -477,6 +513,49 @@ export const TRANSLATIONS: Record<Language, TranslationDictionary> = {
       'A private, trilingual Sri Lankan matrimonial platform connecting sincere individuals across Sinhala, Tamil, and English communities.',
     footerRights: 'All rights reserved.',
     footerPrivacyNote: 'Anonymous MLK Profile IDs · Real names strictly private.',
+
+    sendConnectionRequestBtn: 'Send Connection Request',
+    connectionRequestSentLabel: 'Connection Request Sent',
+    mutualRequestPendingNote:
+      'Your request is pending. Phone number and protected photo will unlock automatically once this member accepts.',
+    mutualRequestReceivedTitle: 'This member sent you a Connection Request',
+    mutualRequestReceivedDesc:
+      'Accepting reveals your phone numbers and protected photos to each other so you can connect directly.',
+    acceptRequestBtn: 'Accept',
+    declineRequestBtn: 'Decline',
+    mutualConnectedLabel: 'Connection Accepted — Contact Details Unlocked',
+    requestDeclinedLabel: 'Connection Request Declined',
+    requestLimitReached:
+      'You have used all connection requests for your current plan. Upgrade to send more.',
+    requestsRemainingMsg: 'You have {x} of {y} requests remaining',
+    unlocksRemainingMsg: 'You have {x} of {y} contact unlocks remaining',
+    mutualContactLockedMessage:
+      'Send a private Connection Request to this member. Their phone number and protected photo stay hidden until they accept.',
+    photoMutualUnlockHint:
+      'Protected photo reveals automatically once your connection request is accepted.',
+    packagesMutualSubtitle:
+      'Choose a membership to increase your Connection Request limit. Phone numbers and protected photos unlock automatically once your request is accepted.',
+    maxRequestsAllowedLabel: 'Max Connection Requests',
+    step3MutualTitle: '3. Request & Connect Mutually',
+    step3MutualDesc:
+      'Send a private connection request. Only when accepted do both members view each other’s phone number and connect via Call or WhatsApp.',
+    tabRequests: 'Requests',
+    requestsTabTitle: 'Connection Requests',
+    requestsTabSubtitle:
+      'Accept or decline incoming requests and track requests you have sent. Phone numbers and protected photos unlock automatically once accepted.',
+    receivedRequestsTitle: 'Received Requests',
+    sentRequestsTitle: 'Sent Requests',
+    statusPending: 'Pending',
+    statusAccepted: 'Accepted',
+    statusDeclined: 'Declined',
+    noReceivedRequestsYet: 'No incoming connection requests yet.',
+    noSentRequestsYet: 'You have not sent any connection requests yet.',
+    upgradeForMoreRequests: 'Upgrade for More Requests',
+    requestsLeftShort: '{n} left',
+    connectionModeDirectBadge: 'Direct Contact Unlock Mode',
+    connectionModeMutualBadge: 'Mutual Request & Accept Mode',
+    checkoutIncludesUnlocks: 'Includes up to {n} direct contact unlocks',
+    checkoutIncludesRequests: 'Includes up to {n} connection requests',
   },
 
   si: {
@@ -709,6 +788,49 @@ export const TRANSLATIONS: Record<Language, TranslationDictionary> = {
     footerTagline: 'සිංහල, දෙමළ සහ ඉංග්‍රීසි ප්‍රජාවන් යා කරන විශ්වාසවන්ත හා රහස්‍ය ශ්‍රී ලාංකික මංගල යෝජනා වේදිකාව.',
     footerRights: 'සියලුම හිමිකම් ඇවිරිණි.',
     footerPrivacyNote: 'රහස්‍ය MLK යෝජනා අංක · සැබෑ නම් ප්‍රසිද්ධ නොවේ.',
+
+    sendConnectionRequestBtn: 'සම්බන්ධතා ඉල්ලීමක් යවන්න',
+    connectionRequestSentLabel: 'සම්බන්ධතා ඉල්ලීම යවා ඇත',
+    mutualRequestPendingNote:
+      'ඔබගේ ඉල්ලීම පොරොත්තු වෙමින් පවතී. අනෙක් පාර්ශ්වය පිළිගත් පසු දුරකථන අංකය සහ ආරක්ෂිත ඡායාරූපය ස්වයංක්‍රීයව දිස්වේ.',
+    mutualRequestReceivedTitle: 'මෙම සාමාජිකයා ඔබට සම්බන්ධතා ඉල්ලීමක් එවා ඇත',
+    mutualRequestReceivedDesc:
+      'මෙය පිළිගැනීමෙන් දෙදෙනාටම එකිනෙකාගේ දුරකථන අංක සහ ආරක්ෂිත ඡායාරූප බැලීමට හැකිවේ.',
+    acceptRequestBtn: 'පිළිගන්න',
+    declineRequestBtn: 'ප්‍රතික්ෂේප කරන්න',
+    mutualConnectedLabel: 'සම්බන්ධතාවය පිළිගෙන ඇත — දුරකථන අංකය විවෘතයි',
+    requestDeclinedLabel: 'සම්බන්ධතා ඉල්ලීම ප්‍රතික්ෂේප කර ඇත',
+    requestLimitReached:
+      'ඔබගේ වත්මන් පැකේජයේ සම්බන්ධතා ඉල්ලීම් සීමාව අවසන් වී ඇත. වැඩි ඉල්ලීම් සඳහා පැකේජය උසස් කරන්න.',
+    requestsRemainingMsg: 'ඔබට ඉල්ලීම් {y} න් {x} ක් ඉතිරිව ඇත',
+    unlocksRemainingMsg: 'ඔබට දුරකථන අංක {y} න් {x} ක් විවෘත කිරීමට ඉතිරිව ඇත',
+    mutualContactLockedMessage:
+      'මෙම සාමාජිකයා වෙත රහස්‍ය සම්බන්ධතා ඉල්ලීමක් යවන්න. ඔවුන් පිළිගන්නා තුරු දුරකථන අංකය සහ ආරක්ෂිත ඡායාරූපය රහස්‍යව පවතී.',
+    photoMutualUnlockHint:
+      'ඔබගේ සම්බන්ධතා ඉල්ලීම පිළිගත් පසු ආරක්ෂිත ඡායාරූපය ස්වයංක්‍රීයව විවෘත වේ.',
+    packagesMutualSubtitle:
+      'ඔබට යැවිය හැකි සම්බන්ධතා ඉල්ලීම් ප්‍රමාණය වැඩි කර ගැනීමට පැකේජයක් තෝරන්න. ඉල්ලීම පිළිගත් විගස දුරකථන අංක ස්වයංක්‍රීයව විවෘත වේ.',
+    maxRequestsAllowedLabel: 'උපරිම සම්බන්ධතා ඉල්ලීම්',
+    step3MutualTitle: '3. ඉල්ලීම් යවා සම්බන්ධ වන්න',
+    step3MutualDesc:
+      'රහස්‍ය සම්බන්ධතා ඉල්ලීමක් යවන්න. අනෙක් පාර්ශ්වය පිළිගත් පසු පමණක් දෙදෙනාටම දුරකථන අංක දැක ඇමතුම් හෝ WhatsApp මගින් සම්බන්ධ විය හැක.',
+    tabRequests: 'ඉල්ලීම්',
+    requestsTabTitle: 'සම්බන්ධතා ඉල්ලීම්',
+    requestsTabSubtitle:
+      'ලැබුණු ඉල්ලීම් පිළිගැනීම හෝ ප්‍රතික්ෂේප කිරීම සහ ඔබ යැවූ ඉල්ලීම් මෙහිදී බලාගන්න. පිළිගත් විගස දුරකථන අංක විවෘත වේ.',
+    receivedRequestsTitle: 'ලැබුණු ඉල්ලීම්',
+    sentRequestsTitle: 'යැවූ ඉල්ලීම්',
+    statusPending: 'පොරොත්තු',
+    statusAccepted: 'පිළිගත්',
+    statusDeclined: 'ප්‍රතික්ෂේපිත',
+    noReceivedRequestsYet: 'තවම ලැබුණු සම්බන්ධතා ඉල්ලීම් නොමැත.',
+    noSentRequestsYet: 'ඔබ තවම සම්බන්ධතා ඉල්ලීම් යවා නොමැත.',
+    upgradeForMoreRequests: 'වැඩි ඉල්ලීම් සඳහා උසස් කරන්න',
+    requestsLeftShort: '{n} ඉතිරි',
+    connectionModeDirectBadge: 'සෘජු අංක විවෘත කිරීමේ ක්‍රමය',
+    connectionModeMutualBadge: 'අන්‍යෝන්‍ය ඉල්ලීම් සහ පිළිගැනීමේ ක්‍රමය',
+    checkoutIncludesUnlocks: 'සෘජු දුරකථන අංක {n} ක් දක්වා විවෘත කළ හැක',
+    checkoutIncludesRequests: 'සම්බන්ධතා ඉල්ලීම් {n} ක් දක්වා යැවිය හැක',
   },
 
   ta: {
@@ -941,5 +1063,48 @@ export const TRANSLATIONS: Record<Language, TranslationDictionary> = {
     footerTagline: 'தமிழ், சிங்களம் மற்றும் ஆங்கில சமூகங்களை இணைக்கும் பாதுகாப்பான இலங்கை திருமணத் தளம்.',
     footerRights: 'அனைத்து உரிமைகளும் பாதுகாக்கப்பட்டவை.',
     footerPrivacyNote: 'அடையாள மறைப்பு MLK எண்கள் · உண்மையான பெயர்கள் தனிப்பட்டவை.',
+
+    sendConnectionRequestBtn: 'இணைப்பு கோரிக்கை அனுப்பவும்',
+    connectionRequestSentLabel: 'இணைப்பு கோரிக்கை அனுப்பப்பட்டது',
+    mutualRequestPendingNote:
+      'உங்கள் கோரிக்கை நிலுவையில் உள்ளது. அவர்கள் ஏற்றுக்கொண்டவுடன் தொலைபேசி எண் மற்றும் பாதுகாக்கப்பட்ட புகைப்படம் தானாக திறக்கும்.',
+    mutualRequestReceivedTitle: 'இந்த உறுப்பினர் உங்களுக்கு இணைப்பு கோரிக்கை அனுப்பியுள்ளார்',
+    mutualRequestReceivedDesc:
+      'ஏற்றுக்கொண்டால் இருவரும் ஒருவரின் தொலைபேசி எண் மற்றும் பாதுகாக்கப்பட்ட புகைப்படங்களைப் பார்க்க முடியும்.',
+    acceptRequestBtn: 'ஏற்றுக்கொள்',
+    declineRequestBtn: 'நிராகரி',
+    mutualConnectedLabel: 'இணைப்பு ஏற்றுக்கொள்ளப்பட்டது — தொடர்பு விவரம் திறக்கப்பட்டது',
+    requestDeclinedLabel: 'இணைப்பு கோரிக்கை நிராகரிக்கப்பட்டது',
+    requestLimitReached:
+      'உங்கள் தற்போதைய திட்டத்தின் இணைப்பு கோரிக்கை வரம்பு நிறைவடைந்துள்ளது. மேலும் அனுப்ப திட்டத்தை மேம்படுத்தவும்.',
+    requestsRemainingMsg: 'உங்களுக்கு {y} இல் {x} கோரிக்கைகள் மீதமுள்ளன',
+    unlocksRemainingMsg: 'உங்களுக்கு {y} இல் {x} தொடர்பு திறப்புகள் மீதமுள்ளன',
+    mutualContactLockedMessage:
+      'இந்த உறுப்பினருக்கு தனிப்பட்ட இணைப்பு கோரிக்கை அனுப்பவும். அவர்கள் ஏற்றுக்கொள்ளும் வரை தொலைபேசி எண் மற்றும் பாதுகாக்கப்பட்ட புகைப்படம் மறைக்கப்பட்டிருக்கும்.',
+    photoMutualUnlockHint:
+      'உங்கள் இணைப்பு கோரிக்கை ஏற்றுக்கொள்ளப்பட்டவுடன் பாதுகாக்கப்பட்ட புகைப்படம் தானாகத் திறக்கும்.',
+    packagesMutualSubtitle:
+      'உங்கள் இணைப்பு கோரிக்கை வரம்பை அதிகரிக்க உறுப்பினர் திட்டத்தைத் தேர்வுசெய்க. கோரிக்கை ஏற்றுக்கொள்ளப்பட்டவுடன் தொலைபேசி எண்கள் தானாகத் திறக்கும்.',
+    maxRequestsAllowedLabel: 'அதிகபட்ச இணைப்பு கோரிக்கைகள்',
+    step3MutualTitle: '3. கோரிக்கை அனுப்பி பரஸ்பரம் இணையுங்கள்',
+    step3MutualDesc:
+      'தனிப்பட்ட இணைப்பு கோரிக்கை அனுப்பவும். ஏற்றுக்கொள்ளப்பட்ட பின்னரே இருவரும் தொலைபேசி எண்களைப் பார்த்து அழைப்பு அல்லது WhatsApp மூலம் தொடர்பு கொள்ளலாம்.',
+    tabRequests: 'கோரிக்கைகள்',
+    requestsTabTitle: 'இணைப்பு கோரிக்கைகள்',
+    requestsTabSubtitle:
+      'வந்த கோரிக்கைகளை ஏற்கவும் அல்லது நிராகரிக்கவும்; அனுப்பிய கோரிக்கைகளின் நிலையைக் கண்காணிக்கவும். ஏற்றுக்கொள்ளப்பட்டவுடன் தொலைபேசி எண்கள் திறக்கும்.',
+    receivedRequestsTitle: 'பெறப்பட்ட கோரிக்கைகள்',
+    sentRequestsTitle: 'அனுப்பிய கோரிக்கைகள்',
+    statusPending: 'நிலுவையில்',
+    statusAccepted: 'ஏற்றுக்கொள்ளப்பட்டது',
+    statusDeclined: 'நிராகரிக்கப்பட்டது',
+    noReceivedRequestsYet: 'இதுவரை வந்த இணைப்பு கோரிக்கைகள் இல்லை.',
+    noSentRequestsYet: 'நீங்கள் இதுவரை இணைப்பு கோரிக்கைகள் அனுப்பவில்லை.',
+    upgradeForMoreRequests: 'மேலும் கோரிக்கைகளுக்கு மேம்படுத்தவும்',
+    requestsLeftShort: '{n} மீதம்',
+    connectionModeDirectBadge: 'நேரடி தொடர்பு திறப்பு முறை',
+    connectionModeMutualBadge: 'பரஸ்பர கோரிக்கை & ஏற்பு முறை',
+    checkoutIncludesUnlocks: '{n} நேரடி தொடர்பு திறப்புகள் வரை அடங்கும்',
+    checkoutIncludesRequests: '{n} இணைப்பு கோரிக்கைகள் வரை அடங்கும்',
   },
 };

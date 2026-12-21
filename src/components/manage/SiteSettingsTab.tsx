@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { doc, setDoc } from 'firebase/firestore';
-import { Upload, Check, Building2, MessageCircle } from 'lucide-react';
+import { Upload, Check, Building2, MessageCircle, ShieldCheck, Unlock, Users } from 'lucide-react';
 import { db, normalizeSriLankanPhone } from '../../lib/firebase';
 import { compressAndUploadImage, compressImageClientSide } from '../../lib/imageCompression';
 import { useSiteConfig } from '../../contexts/SiteConfigContext';
+import { ConnectionMode } from '../../types';
 
 interface SiteSettingsTabProps {
   isAdmin: boolean;
@@ -22,6 +23,13 @@ export const SiteSettingsTab: React.FC<SiteSettingsTabProps> = ({ isAdmin }) => 
     null
   );
 
+  // Global Connection Mode state (`settings/site` & `settings/operations`)
+  const [connectionMode, setConnectionMode] = useState<ConnectionMode>(
+    siteSettings.connectionMode || 'direct_unlock'
+  );
+  const [savingMode, setSavingMode] = useState(false);
+  const [modeStatus, setModeStatus] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+
   // Staff Operational state (`settings/operations`) — WhatsApp, Boost Price & Bank Details
   const [whatsappNumber, setWhatsappNumber] = useState(siteSettings.whatsappNumber);
   const [boostPriceLkr, setBoostPriceLkr] = useState(siteSettings.boostPriceLkr);
@@ -36,6 +44,7 @@ export const SiteSettingsTab: React.FC<SiteSettingsTabProps> = ({ isAdmin }) => 
     setSiteName(siteSettings.siteName);
     setLogoUrl(siteSettings.logoUrl);
     setFaviconUrl(siteSettings.faviconUrl);
+    setConnectionMode(siteSettings.connectionMode || 'direct_unlock');
     setWhatsappNumber(siteSettings.whatsappNumber);
     setBoostPriceLkr(siteSettings.boostPriceLkr);
     setBankName(siteSettings.bankDetails.bankName);
@@ -43,6 +52,48 @@ export const SiteSettingsTab: React.FC<SiteSettingsTabProps> = ({ isAdmin }) => 
     setAccountName(siteSettings.bankDetails.accountName);
     setAccountNumber(siteSettings.bankDetails.accountNumber);
   }, [siteSettings]);
+
+  const handleSaveConnectionMode = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingMode(true);
+    setModeStatus(null);
+    try {
+      const now = new Date().toISOString();
+      // Persist to `settings/site` (canonical) and `settings/operations` (staff-writable mirror)
+      await Promise.all([
+        setDoc(
+          doc(db, 'settings', 'site'),
+          { connectionMode, updatedAt: now },
+          { merge: true }
+        ).catch((err) => {
+          if (isAdmin) throw err;
+        }),
+        setDoc(
+          doc(db, 'settings', 'operations'),
+          { connectionMode, updatedAt: now },
+          { merge: true }
+        ),
+      ]);
+      await refreshSiteConfig();
+      setModeStatus({
+        type: 'ok',
+        text:
+          connectionMode === 'mutual_request'
+            ? 'Live site switched to Mutual Request & Accept mode. Phone numbers & protected photos now unlock only after acceptance.'
+            : 'Live site switched to Direct Contact Unlock mode. Paid members can unlock contact numbers directly up to their plan limit.',
+      });
+    } catch (err) {
+      setModeStatus({
+        type: 'err',
+        text:
+          err instanceof Error
+            ? err.message.replace('Firebase: ', '')
+            : 'Failed to update connection mode.',
+      });
+    } finally {
+      setSavingMode(false);
+    }
+  };
 
   const handleAssetUpload = async (
     e: React.ChangeEvent<HTMLInputElement>,
@@ -196,6 +247,109 @@ export const SiteSettingsTab: React.FC<SiteSettingsTabProps> = ({ isAdmin }) => 
             : 'Update the active WhatsApp business number, 7-day Featured Boost price, and bank transfer details shown during checkout.'}
         </p>
       </div>
+
+      {/* Global Connection Mode Card: Switch between Direct Unlock and Mutual Request & Accept */}
+      <form
+        onSubmit={handleSaveConnectionMode}
+        className="max-w-2xl space-y-5 border border-[#E6DFD3] bg-white p-6"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E6DFD3] pb-3">
+          <div className="flex items-center gap-2">
+            <ShieldCheck className="h-4 w-4 text-[#6B1D2F]" />
+            <h3 className="text-sm font-semibold text-[#1F1A17]">
+              Global Connection Mode
+            </h3>
+          </div>
+          <span className="border border-[#B89352]/40 bg-[#FAF7F2] px-2.5 py-0.5 text-[11px] font-medium text-[#6B1D2F]">
+            Active:{' '}
+            {siteSettings.connectionMode === 'mutual_request'
+              ? 'Mutual Request & Accept'
+              : 'Direct Contact Unlock'}
+          </span>
+        </div>
+
+        <p className="text-xs leading-relaxed text-[#5E554E]">
+          Controls how members connect across the entire live site (profile detail pages, photo privacy reveals, pricing descriptions, and member dashboards). Stored in{' '}
+          <code className="font-mono text-[#1F1A17]">settings/site.connectionMode</code>.
+        </p>
+
+        {modeStatus && (
+          <div
+            className={`flex items-center gap-2 border px-4 py-3 text-xs ${
+              modeStatus.type === 'ok'
+                ? 'border-[#B89352] bg-[#FAF7F2] text-[#1F1A17]'
+                : 'border-[#6B1D2F]/40 bg-[#6B1D2F]/5 text-[#6B1D2F]'
+            }`}
+          >
+            {modeStatus.type === 'ok' && <Check className="h-4 w-4 shrink-0 text-[#6B1D2F]" />}
+            <span>{modeStatus.text}</span>
+          </div>
+        )}
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <label
+            className={`flex cursor-pointer items-start gap-3 border p-4 transition-colors ${
+              connectionMode === 'direct_unlock'
+                ? 'border-[#6B1D2F] bg-[#FAF7F2]'
+                : 'border-[#E6DFD3] bg-white hover:border-[#B89352]'
+            }`}
+          >
+            <input
+              type="radio"
+              name="connectionMode"
+              value="direct_unlock"
+              checked={connectionMode === 'direct_unlock'}
+              onChange={() => setConnectionMode('direct_unlock')}
+              className="mt-0.5 accent-[#6B1D2F]"
+            />
+            <div>
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-[#1F1A17]">
+                <Unlock className="h-3.5 w-3.5 text-[#6B1D2F]" />
+                <span>Direct Contact Unlock</span>
+              </div>
+              <p className="mt-1 text-[11px] leading-relaxed text-[#5E554E]">
+                Paid members (Silver / Gold) can immediately unlock phone numbers & protected photos up to their package Contact Unlock Limit.
+              </p>
+            </div>
+          </label>
+
+          <label
+            className={`flex cursor-pointer items-start gap-3 border p-4 transition-colors ${
+              connectionMode === 'mutual_request'
+                ? 'border-[#6B1D2F] bg-[#FAF7F2]'
+                : 'border-[#E6DFD3] bg-white hover:border-[#B89352]'
+            }`}
+          >
+            <input
+              type="radio"
+              name="connectionMode"
+              value="mutual_request"
+              checked={connectionMode === 'mutual_request'}
+              onChange={() => setConnectionMode('mutual_request')}
+              className="mt-0.5 accent-[#6B1D2F]"
+            />
+            <div>
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-[#1F1A17]">
+                <Users className="h-3.5 w-3.5 text-[#6B1D2F]" />
+                <span>Mutual Request & Accept</span>
+              </div>
+              <p className="mt-1 text-[11px] leading-relaxed text-[#5E554E]">
+                Members send a Connection Request up to their plan Request Limit. Phone numbers & protected photos stay hidden until the receiver Accepts.
+              </p>
+            </div>
+          </label>
+        </div>
+
+        <div className="border-t border-[#E6DFD3] pt-4">
+          <button
+            type="submit"
+            disabled={savingMode}
+            className="min-h-[44px] bg-[#6B1D2F] px-6 py-2.5 text-xs font-medium text-white hover:bg-[#541524] disabled:opacity-60"
+          >
+            {savingMode ? 'Applying Mode...' : 'Apply Connection Mode Live'}
+          </button>
+        </div>
+      </form>
 
       {/* Operations Card: Visible & Editable by BOTH Admin and Manager */}
       <form

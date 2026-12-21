@@ -79,9 +79,34 @@ service cloud.firestore {
 
     // Branding fields ONLY Admin may modify on settings/site
     function siteBrandingUnchanged() {
-      return request.resource.data.siteName == resource.data.siteName
-        && request.resource.data.logoUrl == resource.data.logoUrl
-        && request.resource.data.faviconUrl == resource.data.faviconUrl;
+      return (!('siteName' in request.resource.data) || request.resource.data.siteName == resource.data.siteName)
+        && (!('logoUrl' in request.resource.data) || request.resource.data.logoUrl == resource.data.logoUrl)
+        && (!('faviconUrl' in request.resource.data) || request.resource.data.faviconUrl == resource.data.faviconUrl);
+    }
+
+    function pairId(a, b) {
+      return a < b ? a + '_' + b : b + '_' + a;
+    }
+
+    function currentConnectionMode() {
+      return exists(/databases/$(database)/documents/settings/site)
+        && get(/databases/$(database)/documents/settings/site).data.connectionMode == 'mutual_request'
+        ? 'mutual_request'
+        : 'direct_unlock';
+    }
+
+    function hasAcceptedMutualConnection(profileId) {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/interests/$(pairId(request.auth.uid, profileId)))
+        && get(/databases/$(database)/documents/interests/$(pairId(request.auth.uid, profileId))).data.status == 'accepted';
+    }
+
+    function hasDirectContactUnlock(profileId) {
+      return isSignedIn()
+        && userExists()
+        && currentConnectionMode() == 'direct_unlock'
+        && getUserDoc().data.unlockedProfileIds is list
+        && profileId in getUserDoc().data.unlockedProfileIds;
     }
 
     // =========================================================================
@@ -132,6 +157,15 @@ service cloud.firestore {
 
       allow delete: if isAdmin()
         || (isSignedIn() && resource.data.uid == request.auth.uid);
+
+      // Private phone number subcollection: readable ONLY by owner, staff, direct unlock (in direct_unlock mode), or mutually accepted connection
+      match /private/contact {
+        allow read: if isOwner(profileId)
+          || isStaff()
+          || hasAcceptedMutualConnection(profileId)
+          || hasDirectContactUnlock(profileId);
+        allow write: if isOwner(profileId) || isStaff();
+      }
     }
 
     // =========================================================================
@@ -208,21 +242,30 @@ service cloud.firestore {
     }
 
     // =========================================================================
-    // 8. INTERESTS COLLECTION (`interests/{interestId}`)
+    // 8. INTERESTS / CONNECTION REQUESTS COLLECTION (`interests/{interestId}`)
     // =========================================================================
     match /interests/{interestId} {
       allow read: if isStaff()
         || (isSignedIn() && (resource.data.fromUid == request.auth.uid || resource.data.toUid == request.auth.uid));
 
+      // Sender can only create a pending request to another member (cannot self-accept)
       allow create: if isSignedIn()
         && request.resource.data.fromUid == request.auth.uid
-        && request.resource.data.fromUid != request.resource.data.toUid;
+        && request.resource.data.fromUid != request.resource.data.toUid
+        && request.resource.data.status == 'pending';
 
+      // ONLY receiver (or staff) can accept or decline; participants cannot be altered
       allow update: if isStaff()
-        || (isSignedIn() && resource.data.toUid == request.auth.uid);
+        || (
+          isSignedIn()
+          && resource.data.toUid == request.auth.uid
+          && request.resource.data.fromUid == resource.data.fromUid
+          && request.resource.data.toUid == resource.data.toUid
+          && request.resource.data.status in ['accepted', 'declined']
+        );
 
       allow delete: if isAdmin()
-        || (isSignedIn() && resource.data.fromUid == request.auth.uid);
+        || (isSignedIn() && resource.data.fromUid == request.auth.uid && resource.data.status == 'pending');
     }
   }
 }
