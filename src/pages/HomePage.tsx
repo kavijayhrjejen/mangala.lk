@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { ArrowRight, Star } from 'lucide-react';
 import { useLanguage } from '../contexts/LanguageContext';
 import { useSiteConfig } from '../contexts/SiteConfigContext';
+import { useAuth } from '../contexts/AuthContext';
 import { useProfiles } from '../hooks/useProfiles';
 import { useDocumentMeta } from '../hooks/useDocumentMeta';
 import { HERO_COUPLE_IMAGE, HERITAGE_LAMP_IMAGE } from '../data/constants';
@@ -12,6 +13,7 @@ import { ProfileGridSkeleton } from '../components/Skeletons';
 export const HomePage: React.FC = () => {
   const { t } = useLanguage();
   const { siteSettings, reviews } = useSiteConfig();
+  const { firebaseUser, userRecord, myProfile } = useAuth();
   const { profiles, loading } = useProfiles();
 
   useDocumentMeta({
@@ -20,7 +22,20 @@ export const HomePage: React.FC = () => {
     image: HERO_COUPLE_IMAGE,
   });
 
-  const featuredProfiles = profiles.filter((p) => !p.isPaused).slice(0, 4);
+  const viewerGender = firebaseUser ? myProfile?.gender || userRecord?.gender : undefined;
+  const forcedOppositeGender =
+    viewerGender === 'male' ? 'female' : viewerGender === 'female' ? 'male' : null;
+
+  const featuredProfiles = profiles
+    .filter((p) => {
+      if (p.isPaused) return false;
+      if (forcedOppositeGender) {
+        if (firebaseUser && p.uid === firebaseUser.uid) return false;
+        if (p.gender !== forcedOppositeGender) return false;
+      }
+      return true;
+    })
+    .slice(0, 4);
 
   return (
     <div>

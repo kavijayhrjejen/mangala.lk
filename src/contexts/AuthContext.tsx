@@ -35,7 +35,14 @@ import {
   resolveEffectiveUserLimits,
 } from '../lib/firebase';
 import { useSiteConfig } from './SiteConfigContext';
-import { Gender, InterestRecord, MatrimonialProfile, UserRecord, UserRole } from '../types';
+import {
+  Gender,
+  InterestRecord,
+  MaritalStatus,
+  MatrimonialProfile,
+  UserRecord,
+  UserRole,
+} from '../types';
 
 export interface ConnectionRelationship {
   request: InterestRecord | null;
@@ -68,7 +75,12 @@ interface AuthContextValue {
     name: string,
     phone: string,
     pin: string,
-    gender?: Gender
+    gender?: Gender,
+    maritalInfo?: {
+      maritalStatus?: MaritalStatus;
+      hasChildren?: boolean;
+      childrenCount?: string;
+    }
   ) => Promise<void>;
   signOut: () => Promise<void>;
   unlockProfileContact: (profileId: string) => Promise<{ ok: boolean; reason?: string }>;
@@ -105,7 +117,14 @@ function writeLocalJson(key: string, value: unknown): void {
 
 async function ensureUserDocument(
   fbUser: User,
-  overrides?: { displayName?: string; phone?: string; gender?: Gender }
+  overrides?: {
+    displayName?: string;
+    phone?: string;
+    gender?: Gender;
+    maritalStatus?: MaritalStatus;
+    hasChildren?: boolean;
+    childrenCount?: string;
+  }
 ): Promise<UserRecord> {
   const userRef = doc(db, 'users', fbUser.uid);
   const emailLower = (fbUser.email || '').toLowerCase();
@@ -201,6 +220,15 @@ async function ensureUserDocument(
     phone: inferredPhone,
     displayName: overrides?.displayName || fbUser.displayName || inferredPhone || 'Member',
     ...(overrides?.gender ? { gender: overrides.gender } : {}),
+    ...(overrides?.maritalStatus ? { maritalStatus: overrides.maritalStatus } : {}),
+    ...(overrides?.maritalStatus && overrides.maritalStatus !== 'never_married'
+      ? {
+          hasChildren: Boolean(overrides.hasChildren),
+          ...(overrides.hasChildren && overrides.childrenCount?.trim()
+            ? { childrenCount: overrides.childrenCount.trim() }
+            : {}),
+        }
+      : {}),
     role: assignedRole,
     suspended: false,
     hasProfile: false,
@@ -487,7 +515,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     name: string,
     phone: string,
     pin: string,
-    gender?: Gender
+    gender?: Gender,
+    maritalInfo?: {
+      maritalStatus?: MaritalStatus;
+      hasChildren?: boolean;
+      childrenCount?: string;
+    }
   ) => {
     const cleanName = name.trim();
     if (cleanName.length < 2) {
@@ -509,6 +542,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         displayName: cleanName,
         phone: canonical,
         gender,
+        maritalStatus: maritalInfo?.maritalStatus,
+        hasChildren: maritalInfo?.hasChildren,
+        childrenCount: maritalInfo?.childrenCount,
       }),
     ]);
   };

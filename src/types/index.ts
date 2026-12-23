@@ -4,6 +4,8 @@ export type UserRole = 'user' | 'manager' | 'admin';
 
 export type Gender = 'male' | 'female';
 
+export type MaritalStatus = 'never_married' | 'divorced' | 'widowed' | 'separated';
+
 export type PhotoPrivacy = 'public' | 'locked';
 
 export type ConnectionMode = 'direct_unlock' | 'mutual_request';
@@ -48,6 +50,7 @@ export interface PartnerPreferences {
   preferredDistricts?: string[];
   preferredReligion?: string;
   preferredEducation?: string;
+  preferredMaritalStatus?: MaritalStatus;
 }
 
 export interface UserRecord {
@@ -57,6 +60,9 @@ export interface UserRecord {
   phone: string;
   displayName: string; // Stored strictly for internal staff (/manage) reference
   gender?: Gender;
+  maritalStatus?: MaritalStatus;
+  hasChildren?: boolean;
+  childrenCount?: string;
   role: UserRole;
   suspended: boolean;
   hasProfile: boolean;
@@ -88,6 +94,9 @@ export interface MatrimonialProfile {
   name?: string; // NEVER displayed publicly; stored only for internal /manage reference
   age: number;
   gender: Gender;
+  maritalStatus?: MaritalStatus;
+  hasChildren?: boolean;
+  childrenCount?: string;
   height: string;
   district: string;
   religion: string;

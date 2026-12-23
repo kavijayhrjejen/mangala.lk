@@ -1,4 +1,5 @@
 import {
+  MaritalStatus,
   ReviewItem,
   SiteSettings,
   SubscriptionPackage,
@@ -43,6 +44,13 @@ export const RELIGIONS = [
   'Christian',
   'Catholic',
   'Other',
+] as const;
+
+export const MARITAL_STATUS_OPTIONS: readonly MaritalStatus[] = [
+  'never_married',
+  'divorced',
+  'widowed',
+  'separated',
 ] as const;
 
 export const EDUCATION_LEVELS = [

@@ -5,7 +5,9 @@ import { useLanguage } from '../contexts/LanguageContext';
 import { useSiteConfig } from '../contexts/SiteConfigContext';
 import { useAuth } from '../contexts/AuthContext';
 import { buildWhatsAppUrl } from '../lib/firebase';
-import { Gender } from '../types';
+import { MARITAL_STATUS_OPTIONS } from '../data/constants';
+import { getMaritalStatusLabel } from '../lib/maritalStatus';
+import { Gender, MaritalStatus } from '../types';
 
 export const AuthPage: React.FC = () => {
   const { t } = useLanguage();
@@ -18,6 +20,9 @@ export const AuthPage: React.FC = () => {
   const [mode, setMode] = useState<'signin' | 'register'>('signin');
   const [name, setName] = useState('');
   const [gender, setGender] = useState<Gender | ''>('');
+  const [maritalStatus, setMaritalStatus] = useState<MaritalStatus | ''>('');
+  const [hasChildren, setHasChildren] = useState<boolean>(false);
+  const [childrenCount, setChildrenCount] = useState('');
   const [phone, setPhone] = useState('');
   const [pin, setPin] = useState('');
   const [showPin, setShowPin] = useState(false);
@@ -54,7 +59,17 @@ export const AuthPage: React.FC = () => {
           setLoading(false);
           return;
         }
-        await registerWithPhonePin(name, phone, pin, gender);
+        if (!maritalStatus) {
+          setError(t.selectMaritalStatusError);
+          setLoading(false);
+          return;
+        }
+        await registerWithPhonePin(name, phone, pin, gender, {
+          maritalStatus,
+          hasChildren: maritalStatus === 'never_married' ? false : hasChildren,
+          childrenCount:
+            maritalStatus !== 'never_married' && hasChildren ? childrenCount.trim() : '',
+        });
       }
       navigate(nextPath);
     } catch (err) {
@@ -192,6 +207,84 @@ export const AuthPage: React.FC = () => {
                   </button>
                 </div>
               </div>
+
+              <div>
+                <label className="block text-xs font-medium text-[#1F1A17]">
+                  {t.fieldMaritalStatus} *
+                </label>
+                <select
+                  required
+                  value={maritalStatus}
+                  onChange={(e) => {
+                    const next = e.target.value as MaritalStatus | '';
+                    setMaritalStatus(next);
+                    if (next === 'never_married' || next === '') {
+                      setHasChildren(false);
+                      setChildrenCount('');
+                    }
+                  }}
+                  className="mt-1.5 h-11 w-full border border-[#E6DFD3] bg-[#FAF7F2]/40 px-3 text-sm text-[#1F1A17] focus:border-[#6B1D2F] focus:bg-white focus:outline-none"
+                >
+                  <option value="">{t.selectMaritalStatusPlaceholder}</option>
+                  {MARITAL_STATUS_OPTIONS.map((status) => (
+                    <option key={status} value={status}>
+                      {getMaritalStatusLabel(status, t)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {maritalStatus && maritalStatus !== 'never_married' && (
+                <div className="space-y-3 border border-[#E6DFD3] bg-[#FAF7F2]/60 p-3.5">
+                  <div>
+                    <label className="block text-xs font-medium text-[#1F1A17]">
+                      {t.fieldHasChildren}
+                    </label>
+                    <div className="mt-1.5 grid grid-cols-2 gap-2 text-xs">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setHasChildren(false);
+                          setChildrenCount('');
+                        }}
+                        className={`min-h-[40px] border px-3 py-1.5 font-medium transition-colors ${
+                          !hasChildren
+                            ? 'border-[#6B1D2F] bg-[#6B1D2F] text-white'
+                            : 'border-[#E6DFD3] bg-white text-[#1F1A17] hover:border-[#6B1D2F]'
+                        }`}
+                      >
+                        {t.noOption}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setHasChildren(true)}
+                        className={`min-h-[40px] border px-3 py-1.5 font-medium transition-colors ${
+                          hasChildren
+                            ? 'border-[#6B1D2F] bg-[#6B1D2F] text-white'
+                            : 'border-[#E6DFD3] bg-white text-[#1F1A17] hover:border-[#6B1D2F]'
+                        }`}
+                      >
+                        {t.yesOption}
+                      </button>
+                    </div>
+                  </div>
+
+                  {hasChildren && (
+                    <div>
+                      <label className="block text-xs font-medium text-[#1F1A17]">
+                        {t.fieldChildrenCount}
+                      </label>
+                      <input
+                        type="text"
+                        value={childrenCount}
+                        onChange={(e) => setChildrenCount(e.target.value)}
+                        placeholder={t.childrenCountPlaceholder}
+                        className="mt-1.5 h-10 w-full border border-[#E6DFD3] bg-white px-3 text-sm text-[#1F1A17] focus:border-[#6B1D2F] focus:outline-none"
+                      />
+                    </div>
+                  )}
+                </div>
+              )}
 
               <div>
                 <label className="block text-xs font-medium text-[#1F1A17]">

@@ -11,6 +11,7 @@ import {
   isProfilePhotoBlurred,
 } from '../lib/firebase';
 import { cacheProfile } from '../lib/profileCache';
+import { formatChildrenSummary, getMaritalStatusLabel } from '../lib/maritalStatus';
 import { GenderRoleBadge } from './GenderRoleBadge';
 import { ProfileImage } from './ProfileImage';
 
@@ -40,6 +41,11 @@ export const ProfileCard: React.FC<ProfileCardProps> = ({ profile }) => {
   const isSaved = Boolean(userRecord?.savedProfileIds?.includes(profile.id));
   const featured = isProfileFeatured(profile.featuredUntil);
   const primaryPhoto = profile.photos?.[0];
+  const maritalLabel = getMaritalStatusLabel(profile.maritalStatus, t);
+  const childrenSummary =
+    profile.maritalStatus && profile.maritalStatus !== 'never_married' && profile.hasChildren
+      ? formatChildrenSummary(profile.maritalStatus, profile.hasChildren, profile.childrenCount, t)
+      : '';
 
   const lastActiveText = formatLastActive(profile.lastActiveAt || profile.updatedAt, {
     today: t.activeToday,
@@ -135,6 +141,20 @@ export const ProfileCard: React.FC<ProfileCardProps> = ({ profile }) => {
           </span>
           <span>{profile.religion}</span>
         </p>
+
+        {maritalLabel && (
+          <p className="mt-1 truncate text-[11px] font-medium text-[#8A7F76]">
+            <span>{maritalLabel}</span>
+            {childrenSummary && (
+              <>
+                <span className="mx-1.5 text-[#B89352]" aria-hidden="true">
+                  ·
+                </span>
+                <span>{childrenSummary}</span>
+              </>
+            )}
+          </p>
+        )}
 
         <div className="mt-3 border-t border-[#E6DFD3] pt-3">
           <p className="truncate text-sm font-medium text-[#1F1A17]">{profile.profession}</p>

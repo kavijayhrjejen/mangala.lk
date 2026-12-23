@@ -36,6 +36,7 @@ import { useSiteConfig } from '../contexts/SiteConfigContext';
 import { useAuth } from '../contexts/AuthContext';
 import { useDocumentMeta } from '../hooks/useDocumentMeta';
 import { HERO_COUPLE_IMAGE } from '../data/constants';
+import { formatChildrenSummary, getMaritalStatusLabel } from '../lib/maritalStatus';
 import { MatrimonialProfile, ReportReason } from '../types';
 import { GenderRoleBadge } from '../components/GenderRoleBadge';
 import { ProfileImage } from '../components/ProfileImage';
@@ -224,6 +225,13 @@ export const ProfileDetailPage: React.FC = () => {
 
   const photos = profile.photos?.length ? profile.photos : [];
   const activePhoto = photos[selectedPhotoIdx] || photos[0] || '';
+  const maritalLabel = getMaritalStatusLabel(profile.maritalStatus, t);
+  const childrenSummary = formatChildrenSummary(
+    profile.maritalStatus,
+    profile.hasChildren,
+    profile.childrenCount,
+    t
+  );
 
   const lastActiveText = formatLastActive(profile.lastActiveAt || profile.updatedAt, {
     today: t.activeToday,
@@ -518,6 +526,19 @@ export const ProfileDetailPage: React.FC = () => {
                 <dt className="text-[#8A7F76]">{t.professionLabel}</dt>
                 <dd className="col-span-2 font-medium text-[#1F1A17]">{profile.profession}</dd>
               </div>
+              {maritalLabel && (
+                <div className="grid grid-cols-3 py-3">
+                  <dt className="text-[#8A7F76]">{t.maritalStatusLabel}</dt>
+                  <dd className="col-span-2 font-medium text-[#1F1A17]">
+                    {maritalLabel}
+                    {childrenSummary && (
+                      <span className="ml-2 text-xs font-normal text-[#5E554E]">
+                        ({childrenSummary})
+                      </span>
+                    )}
+                  </dd>
+                </div>
+              )}
 
               {canViewFullDetails && (
                 <>

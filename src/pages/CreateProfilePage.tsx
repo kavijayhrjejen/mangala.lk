@@ -24,11 +24,13 @@ import { useAuth } from '../contexts/AuthContext';
 import {
   EDUCATION_LEVELS,
   HEIGHT_OPTIONS,
+  MARITAL_STATUS_OPTIONS,
   RELIGIONS,
   SRI_LANKAN_DISTRICTS,
 } from '../data/constants';
-import { Gender } from '../types';
-import { ProtectedPhotoAvatar } from '../components/ProtectedPhotoAvatar';
+import { getMaritalStatusLabel } from '../lib/maritalStatus';
+import { Gender, MaritalStatus } from '../types';
+import { ProfileImage } from '../components/ProfileImage';
 
 const MAX_VOICE_SECONDS = 15;
 
@@ -41,6 +43,9 @@ export const CreateProfilePage: React.FC = () => {
   const [name, setName] = useState('');
   const [age, setAge] = useState('27');
   const [gender, setGender] = useState<Gender | ''>('');
+  const [maritalStatus, setMaritalStatus] = useState<MaritalStatus | ''>('');
+  const [hasChildren, setHasChildren] = useState<boolean>(false);
+  const [childrenCount, setChildrenCount] = useState('');
   const [height, setHeight] = useState<string>(HEIGHT_OPTIONS[7]);
   const [district, setDistrict] = useState<string>(SRI_LANKAN_DISTRICTS[0]);
   const [religion, setReligion] = useState<string>(RELIGIONS[0]);
@@ -78,6 +83,9 @@ export const CreateProfilePage: React.FC = () => {
       setName(myProfile.name || userRecord?.displayName || '');
       setAge(String(myProfile.age || 27));
       setGender(myProfile.gender || 'female');
+      setMaritalStatus(myProfile.maritalStatus || userRecord?.maritalStatus || '');
+      setHasChildren(Boolean(myProfile.hasChildren ?? userRecord?.hasChildren));
+      setChildrenCount(myProfile.childrenCount || userRecord?.childrenCount || '');
       setHeight(myProfile.height || HEIGHT_OPTIONS[7]);
       setDistrict(myProfile.district || SRI_LANKAN_DISTRICTS[0]);
       setReligion(myProfile.religion || RELIGIONS[0]);
@@ -109,6 +117,11 @@ export const CreateProfilePage: React.FC = () => {
       if (!name && userRecord.displayName) setName(userRecord.displayName);
       if (!contactPhone && userRecord.phone) setContactPhone(userRecord.phone);
       if (!gender && userRecord.gender) setGender(userRecord.gender);
+      if (!maritalStatus && userRecord.maritalStatus) {
+        setMaritalStatus(userRecord.maritalStatus);
+        setHasChildren(Boolean(userRecord.hasChildren));
+        setChildrenCount(userRecord.childrenCount || '');
+      }
     }
   }, [myProfile, userRecord]);
 
@@ -280,6 +293,10 @@ export const CreateProfilePage: React.FC = () => {
       setError(t.selectGenderError);
       return;
     }
+    if (!maritalStatus) {
+      setError(t.selectMaritalStatusError);
+      return;
+    }
     const parsedAge = Number(age);
     if (Number.isNaN(parsedAge) || parsedAge < 18 || parsedAge > 80) {
       setError('Age must be between 18 and 80.');
@@ -293,12 +310,19 @@ export const CreateProfilePage: React.FC = () => {
     setSaving(true);
     try {
       const nowIso = new Date().toISOString();
+      const resolvedHasChildren = maritalStatus === 'never_married' ? false : hasChildren;
+      const resolvedChildrenCount =
+        maritalStatus !== 'never_married' && resolvedHasChildren ? childrenCount.trim() : '';
+
       const profilePayload = {
         uid: firebaseUser.uid,
         profileCode: myProfile?.profileCode || userRecord.profileCode,
         name: name.trim(), // Stored internally ONLY for /manage staff reference — NEVER shown publicly
         age: parsedAge,
         gender,
+        maritalStatus,
+        hasChildren: resolvedHasChildren,
+        childrenCount: resolvedChildrenCount,
         height,
         district,
         religion,
@@ -361,6 +385,9 @@ export const CreateProfilePage: React.FC = () => {
           profileId: firebaseUser.uid,
           displayName: name.trim(),
           gender,
+          maritalStatus,
+          hasChildren: resolvedHasChildren,
+          childrenCount: resolvedChildrenCount,
           phone: contactPhone.trim(),
           lastActiveAt: nowIso,
           updatedAt: nowIso,
@@ -498,6 +525,84 @@ export const CreateProfilePage: React.FC = () => {
 
           <div>
             <label className="block text-xs font-medium text-[#1F1A17]">
+              {t.fieldMaritalStatus} *
+            </label>
+            <select
+              required
+              value={maritalStatus}
+              onChange={(e) => {
+                const next = e.target.value as MaritalStatus | '';
+                setMaritalStatus(next);
+                if (next === 'never_married' || next === '') {
+                  setHasChildren(false);
+                  setChildrenCount('');
+                }
+              }}
+              className="mt-1.5 h-11 w-full border border-[#E6DFD3] bg-[#FAF7F2]/40 px-3 text-sm text-[#1F1A17] focus:border-[#6B1D2F] focus:bg-white focus:outline-none"
+            >
+              <option value="">{t.selectMaritalStatusPlaceholder}</option>
+              {MARITAL_STATUS_OPTIONS.map((status) => (
+                <option key={status} value={status}>
+                  {getMaritalStatusLabel(status, t)}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {maritalStatus && maritalStatus !== 'never_married' && (
+            <div className="sm:col-span-2 grid grid-cols-1 gap-4 border border-[#E6DFD3] bg-[#FAF7F2]/60 p-4 sm:grid-cols-2">
+              <div>
+                <label className="block text-xs font-medium text-[#1F1A17]">
+                  {t.fieldHasChildren}
+                </label>
+                <div className="mt-1.5 grid grid-cols-2 gap-2 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setHasChildren(false);
+                      setChildrenCount('');
+                    }}
+                    className={`h-11 border px-3 font-medium transition-colors ${
+                      !hasChildren
+                        ? 'border-[#6B1D2F] bg-[#6B1D2F] text-white'
+                        : 'border-[#E6DFD3] bg-white text-[#1F1A17] hover:border-[#6B1D2F]'
+                    }`}
+                  >
+                    {t.noOption}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setHasChildren(true)}
+                    className={`h-11 border px-3 font-medium transition-colors ${
+                      hasChildren
+                        ? 'border-[#6B1D2F] bg-[#6B1D2F] text-white'
+                        : 'border-[#E6DFD3] bg-white text-[#1F1A17] hover:border-[#6B1D2F]'
+                    }`}
+                  >
+                    {t.yesOption}
+                  </button>
+                </div>
+              </div>
+
+              {hasChildren && (
+                <div>
+                  <label className="block text-xs font-medium text-[#1F1A17]">
+                    {t.fieldChildrenCount}
+                  </label>
+                  <input
+                    type="text"
+                    value={childrenCount}
+                    onChange={(e) => setChildrenCount(e.target.value)}
+                    placeholder={t.childrenCountPlaceholder}
+                    className="mt-1.5 h-11 w-full border border-[#E6DFD3] bg-white px-3 text-sm text-[#1F1A17] focus:border-[#6B1D2F] focus:outline-none"
+                  />
+                </div>
+              )}
+            </div>
+          )}
+
+          <div>
+            <label className="block text-xs font-medium text-[#1F1A17]">
               {t.fieldHeight} *
             </label>
             <select
@@ -627,25 +732,20 @@ export const CreateProfilePage: React.FC = () => {
                 key={url.slice(0, 32) + idx}
                 className="relative aspect-[3/4] overflow-hidden border border-[#E6DFD3] bg-[#F2ECE2]"
               >
-                {isPhotoBlurred ? (
-                  <ProtectedPhotoAvatar
-                    gender={gender || 'female'}
-                    mode="protected"
-                    size="md"
-                  />
-                ) : (
-                  <img
-                    src={url}
-                    alt={`Upload ${idx + 1}`}
-                    referrerPolicy="no-referrer"
-                    className="h-full w-full object-cover"
-                  />
-                )}
+                <ProfileImage
+                  src={url}
+                  alt={`Upload ${idx + 1}`}
+                  gender={gender || 'female'}
+                  isProtected={isPhotoBlurred}
+                  priority={true}
+                  aspectClass="aspect-[3/4]"
+                  size="sm"
+                />
                 <button
                   type="button"
                   onClick={() => removePhoto(idx)}
                   aria-label="Remove photo"
-                  className="absolute right-1.5 top-1.5 flex h-7 w-7 items-center justify-center bg-[#1F1A17]/80 text-white hover:bg-[#6B1D2F]"
+                  className="absolute right-1.5 top-1.5 z-20 flex h-7 w-7 items-center justify-center bg-[#1F1A17]/80 text-white hover:bg-[#6B1D2F]"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                 </button>

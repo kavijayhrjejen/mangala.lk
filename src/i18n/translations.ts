@@ -272,6 +272,28 @@ export interface TranslationDictionary {
   connectionModeMutualBadge: string;
   checkoutIncludesUnlocks: string;
   checkoutIncludesRequests: string;
+
+  // Marital Status, Children & Opposite-Gender Browsing
+  fieldMaritalStatus: string;
+  maritalStatusLabel: string;
+  selectMaritalStatusPlaceholder: string;
+  selectMaritalStatusError: string;
+  maritalNeverMarried: string;
+  maritalDivorced: string;
+  maritalWidowed: string;
+  maritalSeparated: string;
+  filterMaritalStatus: string;
+  allMaritalStatuses: string;
+  fieldHasChildren: string;
+  childrenLabel: string;
+  yesOption: string;
+  noOption: string;
+  fieldChildrenCount: string;
+  childrenCountPlaceholder: string;
+  hasChildrenShort: string;
+  noChildrenShort: string;
+  showingOppositeBrides: string;
+  showingOppositeGrooms: string;
 }
 
 export const TRANSLATIONS: Record<Language, TranslationDictionary> = {
@@ -424,7 +446,7 @@ export const TRANSLATIONS: Record<Language, TranslationDictionary> = {
     photoPrivacyPublicDesc: 'Visible clearly to all visitors browsing the directory.',
     photoPrivacyLocked: 'Blur / Hide My Photo',
     photoPrivacyLockedDesc:
-      'Heavily blurred publicly with a privacy lock; revealed only to authorized unlocked members.',
+      'Displayed with a frosted privacy blur and lock badge; unblurs automatically once unlocked or accepted.',
     voiceBioSectionTitle: 'Voice Introduction (Optional · Max 15 Seconds)',
     voiceBioSectionDesc: 'Record a brief 15-second voice note or upload a tiny audio clip.',
     recordVoiceBtn: 'Record Voice (Max 15s)',
@@ -556,6 +578,27 @@ export const TRANSLATIONS: Record<Language, TranslationDictionary> = {
     connectionModeMutualBadge: 'Mutual Request & Accept Mode',
     checkoutIncludesUnlocks: 'Includes up to {n} direct contact unlocks',
     checkoutIncludesRequests: 'Includes up to {n} connection requests',
+
+    fieldMaritalStatus: 'Marital Status',
+    maritalStatusLabel: 'Marital Status',
+    selectMaritalStatusPlaceholder: 'Select Marital Status',
+    selectMaritalStatusError: 'Please select your marital status to continue.',
+    maritalNeverMarried: 'Never Married',
+    maritalDivorced: 'Divorced',
+    maritalWidowed: 'Widowed',
+    maritalSeparated: 'Separated',
+    filterMaritalStatus: 'Marital Status',
+    allMaritalStatuses: 'All Marital Statuses',
+    fieldHasChildren: 'Do you have children?',
+    childrenLabel: 'Children',
+    yesOption: 'Yes',
+    noOption: 'No',
+    fieldChildrenCount: 'Number of Children / Details (Optional)',
+    childrenCountPlaceholder: 'e.g. 1 daughter, 2 children',
+    hasChildrenShort: 'Has Children',
+    noChildrenShort: 'No Children',
+    showingOppositeBrides: 'Showing Brides (Female) for you',
+    showingOppositeGrooms: 'Showing Grooms (Male) for you',
   },
 
   si: {
@@ -701,7 +744,8 @@ export const TRANSLATIONS: Record<Language, TranslationDictionary> = {
     photoPrivacyPublic: 'ප්‍රසිද්ධ ඡායාරූප',
     photoPrivacyPublicDesc: 'සියලුම නරඹන්නන්ට පැහැදිලිව දිස්වේ.',
     photoPrivacyLocked: 'රහස්‍ය / බොඳ කළ ඡායාරූප',
-    photoPrivacyLockedDesc: 'ප්‍රසිද්ධියේ බොඳ කර ඇත; පැකේජ හිමි සාමාජිකයින්ට පමණක් පෙනේ.',
+    photoPrivacyLockedDesc:
+      'මෘදු බොඳ ආවරණයක් සහ රහස්‍යතා අගුළක් සමඟ පෙන්වයි; අනුමත වූ පසු පැහැදිලිව දිස්වේ.',
     voiceBioSectionTitle: 'හඬ හඳුන්වාදීම (විකල්ප · උපරිම තත්පර 15)',
     voiceBioSectionDesc: 'තත්පර 15ක කෙටි හඬ පටයක් පටිගත කරන්න හෝ ගොනුවක් උඩුගත කරන්න.',
     recordVoiceBtn: 'හඬ පටිගත කරන්න (උපරිම 15s)',
@@ -831,6 +875,27 @@ export const TRANSLATIONS: Record<Language, TranslationDictionary> = {
     connectionModeMutualBadge: 'අන්‍යෝන්‍ය ඉල්ලීම් සහ පිළිගැනීමේ ක්‍රමය',
     checkoutIncludesUnlocks: 'සෘජු දුරකථන අංක {n} ක් දක්වා විවෘත කළ හැක',
     checkoutIncludesRequests: 'සම්බන්ධතා ඉල්ලීම් {n} ක් දක්වා යැවිය හැක',
+
+    fieldMaritalStatus: 'විවාහක / අවිවාහක භාවය',
+    maritalStatusLabel: 'විවාහක තත්ත්වය',
+    selectMaritalStatusPlaceholder: 'විවාහක තත්ත්වය තෝරන්න',
+    selectMaritalStatusError: 'කරුණාකර ඔබේ විවාහක / අවිවාහක තත්ත්වය තෝරන්න.',
+    maritalNeverMarried: 'අවිවාහක',
+    maritalDivorced: 'දික්කසාද',
+    maritalWidowed: 'වැන්දඹු',
+    maritalSeparated: 'වෙන්වී සිටින',
+    filterMaritalStatus: 'විවාහක තත්ත්වය',
+    allMaritalStatuses: 'සියලුම තත්ත්වයන්',
+    fieldHasChildren: 'දරුවන් සිටීද?',
+    childrenLabel: 'දරුවන්',
+    yesOption: 'ඔව්',
+    noOption: 'නැත',
+    fieldChildrenCount: 'දරුවන් ගණන / විස්තර (විකල්ප)',
+    childrenCountPlaceholder: 'උදා: දරුවන් 1, දියණියන් 2',
+    hasChildrenShort: 'දරුවන් සිටී',
+    noChildrenShort: 'දරුවන් නැත',
+    showingOppositeBrides: 'ඔබ සඳහා මනාලියන් (කාන්තා) පමණක් පෙන්වයි',
+    showingOppositeGrooms: 'ඔබ සඳහා මනාලයන් (පිරිමි) පමණක් පෙන්වයි',
   },
 
   ta: {
@@ -976,7 +1041,8 @@ export const TRANSLATIONS: Record<Language, TranslationDictionary> = {
     photoPrivacyPublic: 'பொதுப் புகைப்படங்கள்',
     photoPrivacyPublicDesc: 'அனைத்து பார்வையாளர்களுக்கும் தெளிவாகத் தெரியும்.',
     photoPrivacyLocked: 'தனிப்பட்ட / மங்கலான புகைப்படங்கள்',
-    photoPrivacyLockedDesc: 'பொதுவில் மங்கலாக இருக்கும்; கட்டண உறுப்பினர்கள் திறந்த பிறகே தெரியும்.',
+    photoPrivacyLockedDesc:
+      'மங்கலான தனியுரிமை திரையுடன் காட்டப்படும்; அனுமதிக்கப்பட்டவுடன் தானாகத் தெளிவாகும்.',
     voiceBioSectionTitle: 'குரல் அறிமுகம் (விருப்பம் · அதிகபட்சம் 15 வினாடிகள்)',
     voiceBioSectionDesc: '15 வினாடி குரல் அறிமுகத்தைப் பதிவு செய்யவும் அல்லது ஆடியோ கோப்பைப் பதிவேற்றவும்.',
     recordVoiceBtn: 'குரல் பதிவு (15s)',
@@ -1106,5 +1172,26 @@ export const TRANSLATIONS: Record<Language, TranslationDictionary> = {
     connectionModeMutualBadge: 'பரஸ்பர கோரிக்கை & ஏற்பு முறை',
     checkoutIncludesUnlocks: '{n} நேரடி தொடர்பு திறப்புகள் வரை அடங்கும்',
     checkoutIncludesRequests: '{n} இணைப்பு கோரிக்கைகள் வரை அடங்கும்',
+
+    fieldMaritalStatus: 'திருமண நிலை',
+    maritalStatusLabel: 'திருமண நிலை',
+    selectMaritalStatusPlaceholder: 'திருமண நிலையைத் தேர்ந்தெடுக்கவும்',
+    selectMaritalStatusError: 'தொடர உங்கள் திருமண நிலையைத் தேர்ந்தெடுக்கவும்.',
+    maritalNeverMarried: 'திருமணமாகாதவர்',
+    maritalDivorced: 'விவாகரத்து பெற்றவர்',
+    maritalWidowed: 'விதவை',
+    maritalSeparated: 'பிரிந்திருப்பவர்',
+    filterMaritalStatus: 'திருமண நிலை',
+    allMaritalStatuses: 'அனைத்து திருமண நிலைகளும்',
+    fieldHasChildren: 'குழந்தைகள் உள்ளார்களா?',
+    childrenLabel: 'குழந்தைகள்',
+    yesOption: 'ஆம்',
+    noOption: 'இல்லை',
+    fieldChildrenCount: 'குழந்தைகளின் எண்ணிக்கை / விவரம் (விருப்பம்)',
+    childrenCountPlaceholder: 'எ.கா: 1 குழந்தை, 2 குழந்தைகள்',
+    hasChildrenShort: 'குழந்தைகள் உள்ளனர்',
+    noChildrenShort: 'குழந்தைகள் இல்லை',
+    showingOppositeBrides: 'உங்களுக்காக மணமகள் (பெண்) வரன்கள் மட்டும் காட்டப்படுகின்றன',
+    showingOppositeGrooms: 'உங்களுக்காக மணமகன் (ஆண்) வரன்கள் மட்டும் காட்டப்படுகின்றன',
   },
 };

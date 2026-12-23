@@ -111,14 +111,15 @@ export const AccountPage: React.FC = () => {
     return profiles.filter((p) => ids.has(p.id) && !p.isPaused);
   }, [profiles, userRecord?.savedProfileIds]);
 
-  // "Recommended for You" based on saved Partner Preferences
+  // "Recommended for You" based on saved Partner Preferences + strict opposite-gender filtering
   const recommendedProfiles = useMemo(() => {
     const prefs = myProfile?.partnerPreferences;
+    const viewerGender = myProfile?.gender || userRecord?.gender;
     return profiles.filter((p) => {
       if (p.isPaused) return false;
       if (firebaseUser && p.uid === firebaseUser.uid) return false;
-      // Match opposite gender automatically when user has published a profile
-      if (myProfile?.gender && p.gender === myProfile.gender) return false;
+      // Match opposite gender automatically when logged-in user has a defined gender
+      if (viewerGender && p.gender === viewerGender) return false;
       if (prefs) {
         if (prefs.minAge && p.age < prefs.minAge) return false;
         if (prefs.maxAge && p.age > prefs.maxAge) return false;
@@ -134,7 +135,7 @@ export const AccountPage: React.FC = () => {
       }
       return true;
     });
-  }, [profiles, myProfile, firebaseUser]);
+  }, [profiles, myProfile, userRecord?.gender, firebaseUser]);
 
   // Auto-Expiry Notification Check (Paid plan expiring in <= 3 days or already expired)
   const expiryAlert = useMemo(() => {
